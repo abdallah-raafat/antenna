@@ -35,6 +35,7 @@ import {
   requireRole,
   requireSession,
   resolveSession,
+  secureTokenEquals,
   sendEmail,
   startNativeSession,
   verifyPassword,
@@ -190,7 +191,8 @@ export async function handlePlatform(
         googleClientId: bindings().GOOGLE_CLIENT_ID ?? null,
         turnstileSiteKey: bindings().TURNSTILE_SITE_KEY ?? null,
         siteAuthEnabled: false,
-        nativeAuthEnabled: false,
+        nativeAuthEnabled: true,
+        ownerSetupEnabled: Boolean(bindings().OWNER_SETUP_CODE),
       },
       200,
       headers,
@@ -207,17 +209,27 @@ export async function handlePlatform(
 
   if (method === "POST" && matches(parts, "auth", "register")) {
     await rateLimit(request, "register", 5, 15 * 60_000);
-    if (!bindings().RESEND_API_KEY || !bindings().EMAIL_FROM)
-      throw new ApiError(
-        503,
-        "EMAIL_NOT_CONFIGURED",
-        "Email registration is not enabled. Use Google sign-in.",
-      );
     const body = await bodyJson(request);
     await verifyTurnstile(body.turnstileToken, request);
     const email = emailValue(body.email);
     const displayName = textValue(body.displayName, "Display name", 2, 80);
     const password = textValue(body.password, "Password", 10, 200);
+    const isOwnerRegistration = email === OWNER_ADMIN_EMAIL;
+    if (isOwnerRegistration) {
+      const expectedCode = bindings().OWNER_SETUP_CODE;
+      const suppliedCode =
+        typeof body.ownerSetupCode === "string" ? body.ownerSetupCode.trim() : "";
+      if (
+        !expectedCode ||
+        !suppliedCode ||
+        !(await secureTokenEquals(suppliedCode, expectedCode))
+      )
+        throw new ApiError(
+          403,
+          "OWNER_SETUP_REQUIRED",
+          "The permanent owner account requires its private setup code.",
+        );
+    }
     if (
       await first(
         db,
@@ -245,28 +257,30 @@ export async function handlePlatform(
     const timestamp = now();
     await run(
       db,
-      `INSERT INTO users(uid,email,normalized_email,password_hash,display_name,provider,provider_ids,created_at,updated_at)
-      VALUES(?,?,?,?,?,'password','["password"]',?,?)`,
+      `INSERT INTO users(uid,email,normalized_email,password_hash,display_name,provider,provider_ids,email_verified,created_at,updated_at)
+      VALUES(?,?,?,?,?,'password','["password"]',?,?,?)`,
       [
         uid,
         email,
         email,
         await hashPassword(password),
         displayName,
+        isOwnerRegistration ? 1 : 0,
         timestamp,
         timestamp,
       ],
     );
     await startNativeSession(request, uid, "password", headers);
-    const token = await createVerificationToken(uid, "verify_email");
-    if (!(await sendVerification(email, displayName, token, request)))
-      throw new ApiError(
-        503,
-        "EMAIL_DELIVERY_FAILED",
-        "The account was created, but the verification email could not be delivered. Try resend verification shortly.",
-      );
     await audit(request, uid, "account_registered", "user", uid);
-    return response({ ok: true, verificationRequired: true }, 201, headers);
+    return response(
+      {
+        ok: true,
+        verificationRequired: false,
+        localAccount: true,
+      },
+      201,
+      headers,
+    );
   }
 
   if (method === "POST" && matches(parts, "auth", "login")) {

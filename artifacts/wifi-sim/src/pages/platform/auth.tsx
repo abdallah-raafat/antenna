@@ -4,7 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { AuthService, PublicService } from "@/services/platform";
 import { useAuth } from "@/auth/AuthProvider";
-import { ErrorText } from "./shared";
+import { ErrorText, button, field } from "./shared";
 
 declare global {
   interface Window {
@@ -25,6 +25,8 @@ function loadGoogleScript() {
 
 export default function AuthPage() {
   const { refresh } = useAuth();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [form, setForm] = useState({ email: "", password: "", displayName: "", ownerSetupCode: "" });
   const [config, setConfig] = useState<any>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -74,8 +76,23 @@ export default function AuthPage() {
     return () => window.clearInterval(timer);
   }, [config?.googleClientId, refresh]);
 
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (mode === "register") await AuthService.register(form);
+      else await AuthService.login({ email: form.email, password: form.password });
+      await refresh();
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4 py-10">
+    <main className="relative flex min-h-[100dvh] items-center justify-center overflow-x-hidden px-4 py-10">
       <AnimatedBackground />
       <motion.section
         initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -84,51 +101,60 @@ export default function AuthPage() {
         className="relative z-10 w-full max-w-md rounded-2xl border border-primary/20 bg-card/85 p-6 shadow-2xl backdrop-blur-xl sm:p-8"
         aria-labelledby="sign-in-title"
       >
-        <div className="mb-8 flex items-center gap-4">
-          <img
-            src={logoUrl}
-            alt="Spark Squad"
-            className="h-14 w-14 rounded-xl border border-white/10 object-cover shadow-lg"
-          />
+        <div className="mb-7 flex items-center gap-4">
+          <img src={logoUrl} alt="Spark Squad" className="h-14 w-14 rounded-xl border border-white/10 object-cover shadow-lg" />
           <div>
-            <h1 id="sign-in-title" className="font-bold tracking-[0.18em] text-white">
-              SPARK SQUAD
-            </h1>
-            <p className="mt-1 font-mono text-xs uppercase tracking-wider text-primary">
-              Antenna Simulator
-            </p>
+            <h1 id="sign-in-title" className="font-bold tracking-[0.18em] text-white">SPARK SQUAD</h1>
+            <p className="mt-1 font-mono text-xs uppercase tracking-wider text-primary">Antenna Simulator</p>
           </div>
         </div>
 
-        <div className="mb-6 rounded-xl border border-primary/15 bg-background/45 p-4">
-          <div className="flex items-start gap-3">
-            <ShieldCheck className="mt-0.5 shrink-0 text-primary" size={20} />
+        <div className="mb-5 flex rounded-lg border border-border bg-background/55 p-1" role="tablist" aria-label="Account access">
+          <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => { setMode("login"); setError(undefined); }} className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition ${mode === "login" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white"}`}>Sign In</button>
+          <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => { setMode("register"); setError(undefined); }} className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition ${mode === "register" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-white"}`}>Create Account</button>
+        </div>
+
+        <form onSubmit={submit} className="space-y-3">
+          {mode === "register" && (
             <div>
-              <h2 className="font-semibold text-white">Secure Google sign-in</h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Continue with your Google account. Only your basic profile and verified email are requested.
-              </p>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="display-name">Full name</label>
+              <input id="display-name" className={field} value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} autoComplete="name" required minLength={2} />
             </div>
+          )}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="email">Email</label>
+            <input id="email" className={field} type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} autoComplete="email" required />
           </div>
-        </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="password">Password</label>
+            <input id="password" className={field} type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 10 : 1} />
+            {mode === "register" && <p className="mt-1.5 text-[11px] text-muted-foreground">Use at least 10 characters with a letter and number.</p>}
+          </div>
+          {mode === "register" && config?.ownerSetupEnabled && (
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="owner-code">Owner setup code <span className="font-normal">(owner only)</span></label>
+              <input id="owner-code" className={field} type="password" value={form.ownerSetupCode} onChange={(event) => setForm({ ...form, ownerSetupCode: event.target.value })} autoComplete="off" />
+            </div>
+          )}
+          <ErrorText error={error} />
+          <button className={`${button} w-full`} disabled={busy || config === undefined}>
+            {busy ? "Please wait…" : mode === "register" ? "Create Account" : "Sign In"}
+          </button>
+        </form>
 
-        <ErrorText error={error} />
-        {config === undefined ? (
-          <div className="h-11 animate-pulse rounded-md bg-secondary" aria-label="Loading sign-in" />
-        ) : config.googleClientId ? (
-          <div className={busy ? "pointer-events-none opacity-60" : ""}>
-            <div ref={googleRef} className="flex min-h-11 justify-center" />
-            {busy && <p className="mt-3 text-center text-xs text-muted-foreground">Signing you in…</p>}
-          </div>
-        ) : (
-          <p className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-100">
-            Google sign-in is awaiting its production OAuth Client ID.
-          </p>
+        {config?.googleClientId && (
+          <>
+            <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
+            <div className={busy ? "pointer-events-none opacity-60" : ""}><div ref={googleRef} className="flex min-h-11 justify-center" /></div>
+          </>
         )}
 
-        <p className="mt-7 text-center text-xs leading-5 text-muted-foreground">
-          By continuing, you agree to the <a className="text-primary hover:underline" href="/terms">Terms</a> and <a className="text-primary hover:underline" href="/privacy">Privacy Policy</a>.
-        </p>
+        <div className="mt-5 flex items-start gap-2 rounded-lg border border-primary/15 bg-background/40 p-3">
+          <ShieldCheck className="mt-0.5 shrink-0 text-primary" size={16} />
+          <p className="text-xs leading-5 text-muted-foreground">Passwords are salted and hashed. Local accounts can use the simulator without Google; exact-email discovery stays disabled until email verification is available.</p>
+        </div>
+
+        <p className="mt-6 text-center text-xs leading-5 text-muted-foreground">By continuing, you agree to the <a className="text-primary hover:underline" href="/terms">Terms</a> and <a className="text-primary hover:underline" href="/privacy">Privacy Policy</a>.</p>
       </motion.section>
     </main>
   );

@@ -7,6 +7,7 @@ export interface SiteBindings {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
+  OWNER_SETUP_CODE?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   PUBLIC_APP_URL?: string;

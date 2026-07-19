@@ -64,6 +64,21 @@ export async function hashToken(token: string): Promise<string> {
   return bytesToBase64(new Uint8Array(digest));
 }
 
+export async function secureTokenEquals(
+  provided: string,
+  expected: string,
+): Promise<boolean> {
+  const [providedHash, expectedHash] = await Promise.all([
+    hashToken(provided),
+    hashToken(expected),
+  ]);
+  if (providedHash.length !== expectedHash.length) return false;
+  let difference = 0;
+  for (let index = 0; index < providedHash.length; index += 1)
+    difference |= providedHash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
+  return difference === 0;
+}
+
 export async function hashPassword(password: string): Promise<string> {
   if (
     password.length < 10 ||
@@ -369,7 +384,7 @@ export async function requireSession(
       "ACCOUNT_BLOCKED",
       session.blockReason || "This account is blocked.",
     );
-  if (!session.emailVerified)
+  if (!session.emailVerified && session.provider !== "password")
     throw new ApiError(
       403,
       "EMAIL_VERIFICATION_REQUIRED",
