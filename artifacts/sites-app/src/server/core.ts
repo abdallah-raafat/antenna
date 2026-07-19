@@ -8,6 +8,7 @@ export interface SiteBindings {
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   OWNER_SETUP_CODE?: string;
+  PASSWORD_PEPPER?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   PUBLIC_APP_URL?: string;

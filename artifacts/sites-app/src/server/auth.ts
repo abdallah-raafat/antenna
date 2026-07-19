@@ -92,20 +92,27 @@ export async function hashPassword(password: string): Promise<string> {
       "Use at least 10 characters with a letter and number.",
     );
   }
+  const pepper = bindings().PASSWORD_PEPPER;
+  if (!pepper)
+    throw new ApiError(
+      503,
+      "PASSWORD_AUTH_NOT_READY",
+      "Password authentication is not configured yet.",
+    );
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(password),
+    new TextEncoder().encode(`${password}\u0000${pepper}`),
     "PBKDF2",
     false,
     ["deriveBits"],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 210_000 },
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 20_000 },
     key,
     256,
   );
-  return `pbkdf2-sha256$210000$${bytesToBase64(salt)}$${bytesToBase64(new Uint8Array(bits))}`;
+  return `pbkdf2-sha256-peppered$20000$${bytesToBase64(salt)}$${bytesToBase64(new Uint8Array(bits))}`;
 }
 
 export async function verifyPassword(
@@ -113,13 +120,25 @@ export async function verifyPassword(
   encoded: string,
 ): Promise<boolean> {
   const [algorithm, rawIterations, rawSalt, expected] = encoded.split("$");
-  if (algorithm !== "pbkdf2-sha256" || !rawIterations || !rawSalt || !expected)
+  if (
+    algorithm !== "pbkdf2-sha256-peppered" ||
+    !rawIterations ||
+    !rawSalt ||
+    !expected
+  )
     return false;
   const iterations = Number(rawIterations);
-  if (!Number.isInteger(iterations) || iterations < 100_000) return false;
+  if (!Number.isInteger(iterations) || iterations < 20_000) return false;
+  const pepper = bindings().PASSWORD_PEPPER;
+  if (!pepper)
+    throw new ApiError(
+      503,
+      "PASSWORD_AUTH_NOT_READY",
+      "Password authentication is not configured yet.",
+    );
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(password),
+    new TextEncoder().encode(`${password}\u0000${pepper}`),
     "PBKDF2",
     false,
     ["deriveBits"],

@@ -185,6 +185,11 @@ export async function handlePlatform(
   const url = new URL(request.url);
 
   if (method === "GET" && matches(parts, "public", "config")) {
+    const ownerExists = await first(
+      db,
+      "SELECT 1 AS found FROM users WHERE normalized_email=? AND deleted_at IS NULL",
+      [OWNER_ADMIN_EMAIL],
+    );
     return response(
       {
         plans: PLAN_CATALOG,
@@ -192,7 +197,7 @@ export async function handlePlatform(
         turnstileSiteKey: bindings().TURNSTILE_SITE_KEY ?? null,
         siteAuthEnabled: false,
         nativeAuthEnabled: true,
-        ownerSetupEnabled: Boolean(bindings().OWNER_SETUP_CODE),
+        ownerSetupEnabled: Boolean(bindings().OWNER_SETUP_CODE && !ownerExists),
       },
       200,
       headers,

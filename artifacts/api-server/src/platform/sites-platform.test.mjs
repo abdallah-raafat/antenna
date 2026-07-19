@@ -26,6 +26,8 @@ test("Cloudflare deployment uses Google identity, hashed sessions, and secure co
   assert.doesNotMatch(auth, /oai-authenticated-user-email/);
   assert.match(platform, /oauth2\.googleapis\.com\/tokeninfo/);
   assert.match(auth, /PBKDF2/);
+  assert.match(auth, /PASSWORD_PEPPER/);
+  assert.match(auth, /pbkdf2-sha256-peppered/);
   assert.match(auth, /crypto\.subtle\.digest\([\s\S]{0,30}"SHA-256"/);
   assert.match(auth, /HttpOnly; Secure; SameSite=Lax/);
 });
