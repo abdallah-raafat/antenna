@@ -136,6 +136,8 @@ export default function AccountPage() {
   const [account, setAccount] = useState<any>();
   const [plans, setPlans] = useState<any>();
   const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -222,6 +224,48 @@ export default function AccountPage() {
         </button>
       </Panel>
       <ProfileSetup standalone />
+      <Panel
+        title="Password security"
+        subtitle="Replace your current or temporary password with a new one."
+      >
+        <form
+          className="flex max-w-xl flex-col gap-3 sm:flex-row"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPasswordBusy(true);
+            setError(undefined);
+            setNotice("");
+            try {
+              await ProfileService.setPassword(newPassword);
+              setNewPassword("");
+              setNotice("Password updated successfully.");
+            } catch (cause) {
+              setError(cause);
+            } finally {
+              setPasswordBusy(false);
+            }
+          }}
+        >
+          <label className="flex-1 text-sm text-muted-foreground">
+            New password
+            <input
+              className={`${field} mt-1`}
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={10}
+              required
+            />
+          </label>
+          <button className={`${button} sm:self-end`} disabled={passwordBusy}>
+            {passwordBusy ? "Updating…" : "Change password"}
+          </button>
+        </form>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Use at least 10 characters with a letter and number.
+        </p>
+      </Panel>
       <Panel
         title="Plans and invitations"
         subtitle="Invitation codes grant access immediately. Direct admin assignments take precedence."
