@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sites = join(here, "..", "..", "..", "sites-app", "src", "server");
+const core = await readFile(join(sites, "core.ts"), "utf8");
+const auth = await readFile(join(sites, "auth.ts"), "utf8");
+const platform = await readFile(join(sites, "platform.ts"), "utf8");
+const schema = await readFile(join(sites, "schema.ts"), "utf8");
+const simulations = await readFile(join(sites, "simulations.ts"), "utf8");
+
+test("Sites derives permanent owner access only from the verified canonical email", () => {
+  assert.equal((core.match(/abdallahrafat123123@gmail\.com/g) ?? []).length, 1);
+  assert.match(
+    auth,
+    /user\.email_verified === 1 && user\.normalized_email === OWNER_ADMIN_EMAIL/,
+  );
+  assert.match(auth, /const plan: Plan = isOwner[\s\S]{0,40}\? "pro"/);
+  assert.match(platform, /OWNER_PROTECTED/);
+});
+
+test("Cloudflare deployment uses Google identity, hashed sessions, and secure cookies", () => {
+  assert.doesNotMatch(auth, /oai-authenticated-user-email/);
+  assert.match(platform, /oauth2\.googleapis\.com\/tokeninfo/);
+  assert.match(auth, /PBKDF2/);
+  assert.match(auth, /crypto\.subtle\.digest\([\s\S]{0,30}"SHA-256"/);
+  assert.match(auth, /HttpOnly; Secure; SameSite=Lax/);
+});
+
+test("Sites database contains the required account and collaboration domains", () => {
+  for (const table of [
+    "users",
+    "administrators",
+    "access_control",
+    "subscription_invitations",
+    "subscription_invitation_redemptions",
+    "saved_records",
+    "activity_history",
+    "friend_requests",
+    "friendships",
+    "conversations",
+    "conversation_messages",
+    "shared_records",
+    "notifications",
+    "support_messages",
+    "login_sessions",
+    "network_access_logs",
+    "audit_logs",
+  ])
+    assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+});
+
+test("Sites enforces plan and role authorization in server handlers", () => {
+  assert.match(platform, /requirePlan\(session, "basic"\)/);
+  assert.match(platform, /requirePlan\(session, "pro"\)/);
+  assert.match(platform, /requireRole\(session, \["owner"\]\)/);
+  assert.match(platform, /requireRole\(session, \["owner", "admin"\]\)/);
+  assert.match(platform, /restricted_admin/);
+});
+
+test("Sites protects invitation limits and duplicate redemption transactionally", () => {
+  assert.match(schema, /PRIMARY KEY \(code,user_id\)/);
+  assert.match(platform, /INVITATION_EXHAUSTED/);
+  assert.match(platform, /ALREADY_REDEEMED/);
+  assert.match(platform, /i\.active=1/);
+});
+
+test("Sites prevents directory listing and validates conversation membership", () => {
+  assert.match(platform, /exact email|exact verified email/i);
+  assert.match(platform, /conversation_members/);
+  assert.match(platform, /You are not a member of this conversation/);
+  assert.match(platform, /FRIENDS_ONLY/);
+});
+
+test("Sites persists large simulation output in object storage", () => {
+  assert.match(simulations, /bindings\(\)\.FILES\.put/);
+  assert.match(simulations, /bindings\(\)\.FILES\.get/);
+  assert.match(simulations, /simulation_runs/);
+  assert.match(simulations, /requirePlan\(session, "basic"\)/);
+  assert.match(simulations, /requirePlan\(session, "pro"\)/);
+});
+
+test("Sites blocking, audit, and cleanup operations remain server-side", () => {
+  assert.match(platform, /ACCOUNT_BLOCKED/);
+  assert.match(platform, /audit\(request/);
+  assert.match(platform, /cleanup/);
+  assert.match(platform, /DELETE FROM network_access_logs/);
+});

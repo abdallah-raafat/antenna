@@ -1,0 +1,56 @@
+name: spark-squad-antenna
+
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-antenna}
+      POSTGRES_USER: ${POSTGRES_USER:-antenna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run pnpm self-host:setup first}
+    volumes:
+      - antenna_database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-antenna} -d ${POSTGRES_DB:-antenna}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  application:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-antenna}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB:-antenna}
+      DATABASE_SSL: "false"
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SESSION_RETENTION_DAYS: ${SESSION_RETENTION_DAYS:-90}
+      NETWORK_RETENTION_DAYS: ${NETWORK_RETENTION_DAYS:-30}
+      ACTIVITY_RETENTION_DAYS: ${ACTIVITY_RETENTION_DAYS:-365}
+      SUPPORT_RETENTION_DAYS: ${SUPPORT_RETENTION_DAYS:-730}
+      NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-90}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-1095}
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - antenna_runs:/app/artifacts/api-server/data/runs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  antenna_database:
+  antenna_runs:

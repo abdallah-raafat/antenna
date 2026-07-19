@@ -1,0 +1,24 @@
+{
+  "name": "workspace",
+  "version": "0.0.0",
+  "license": "MIT",
+  "scripts": {
+    "preinstall": "node ./scripts/preinstall.mjs",
+    "build": "node ./scripts/build-sites.mjs",
+    "build:workspace": "pnpm run typecheck && pnpm -r --if-present run build",
+    "deploy:build": "pnpm --filter @workspace/wifi-sim run build && pnpm --filter @workspace/api-server run build",
+    "deploy:start": "pnpm --filter @workspace/api-server run db:migrate && pnpm --filter @workspace/api-server run start",
+    "sites:build": "node ./scripts/build-sites.mjs",
+    "sites:typecheck": "node ./node_modules/typescript/bin/tsc -p ./artifacts/sites-app/tsconfig.json --noEmit",
+    "self-host:setup": "node ./scripts/bootstrap-self-host.mjs",
+    "self-host:up": "docker compose up --build -d",
+    "self-host:down": "docker compose down",
+    "typecheck:libs": "tsc --build",
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+  },
+  "private": true,
+  "devDependencies": {
+    "prettier": "^3.9.5",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,15 @@
+.git
+.github
+.agents
+.config
+.cache
+.local
+.env
+node_modules
+**/node_modules
+**/dist
+**/__pycache__
+artifacts/api-server/data/runs
+zipFile.zip
+*.log
+coverage

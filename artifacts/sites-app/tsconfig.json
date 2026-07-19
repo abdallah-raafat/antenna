@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "es2022"],
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../wifi-sim/src/*"],
+      "@assets/*": ["../../attached_assets/*"]
+    },
+    "types": ["vite/client", "@cloudflare/workers-types", "vinext/types", "vinext/types/augmentations"]
+  },
+  "include": ["app", "src", "types", "../../artifacts/wifi-sim/src", "../../lib/api-client-react/src", "../../lib/api-zod/src"]
+}
