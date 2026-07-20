@@ -39,10 +39,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.redirect) window.location.assign(result.redirect);
   }, []);
   useEffect(() => {
-    void refresh().catch(() => {
-      setSession({ authenticated: false });
+    let active = true;
+    const loadingLimit = window.setTimeout(() => {
+      if (!active) return;
+      setSession((current) => current ?? { authenticated: false });
       setLoading(false);
-    });
+    }, 2500);
+
+    void refresh()
+      .catch(() => {
+        if (!active) return;
+        setSession({ authenticated: false });
+        setLoading(false);
+      })
+      .finally(() => window.clearTimeout(loadingLimit));
+
+    return () => {
+      active = false;
+      window.clearTimeout(loadingLimit);
+    };
   }, [refresh]);
   useEffect(() => {
     if (!session?.authenticated) return;
