@@ -31,6 +31,12 @@ export default function AuthPage() {
   const { refresh } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ email: "", password: "" });
+  const [registration, setRegistration] = useState({
+    displayName: "",
+    email: "",
+    password: "",
+    confirmation: "",
+  });
   const [config, setConfig] = useState<any>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -87,6 +93,28 @@ export default function AuthPage() {
     setError(undefined);
     try {
       await AuthService.login(form);
+      await refresh();
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const register = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(undefined);
+    if (registration.password !== registration.confirmation) {
+      setError(new Error("The passwords do not match."));
+      return;
+    }
+    setBusy(true);
+    try {
+      await AuthService.register({
+        displayName: registration.displayName,
+        email: registration.email,
+        password: registration.password,
+      });
       await refresh();
     } catch (cause) {
       setError(cause);
@@ -157,8 +185,8 @@ export default function AuthPage() {
 
         {mode === "register" && (
           <p className="mb-4 text-center text-sm text-muted-foreground">
-            Create your verified account with Google, then choose a password for
-            future email-and-password sign-ins.
+            Use Google for the quickest setup, or create an account directly
+            with your email and password.
           </p>
         )}
 
@@ -216,6 +244,108 @@ export default function AuthPage() {
               </label>
               <button className={`${button} w-full`} disabled={busy}>
                 {busy ? "Please wait…" : "Sign In with Password"}
+              </button>
+            </form>
+          </>
+        )}
+
+        {mode === "register" && (
+          <>
+            <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              or create with email
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <form onSubmit={register} className="space-y-3">
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="register-name"
+              >
+                Display name
+                <input
+                  id="register-name"
+                  className={`${field} mt-1.5`}
+                  type="text"
+                  minLength={2}
+                  maxLength={80}
+                  value={registration.displayName}
+                  onChange={(event) =>
+                    setRegistration({
+                      ...registration,
+                      displayName: event.target.value,
+                    })
+                  }
+                  autoComplete="name"
+                  required
+                />
+              </label>
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="register-email"
+              >
+                Email
+                <input
+                  id="register-email"
+                  className={`${field} mt-1.5`}
+                  type="email"
+                  value={registration.email}
+                  onChange={(event) =>
+                    setRegistration({
+                      ...registration,
+                      email: event.target.value,
+                    })
+                  }
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="register-password"
+              >
+                Password
+                <input
+                  id="register-password"
+                  className={`${field} mt-1.5`}
+                  type="password"
+                  minLength={10}
+                  value={registration.password}
+                  onChange={(event) =>
+                    setRegistration({
+                      ...registration,
+                      password: event.target.value,
+                    })
+                  }
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="register-confirmation"
+              >
+                Confirm password
+                <input
+                  id="register-confirmation"
+                  className={`${field} mt-1.5`}
+                  type="password"
+                  minLength={10}
+                  value={registration.confirmation}
+                  onChange={(event) =>
+                    setRegistration({
+                      ...registration,
+                      confirmation: event.target.value,
+                    })
+                  }
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Use at least 10 characters with a letter and number.
+              </p>
+              <button className={`${button} w-full`} disabled={busy}>
+                {busy ? "Creating account..." : "Create Account"}
               </button>
             </form>
           </>

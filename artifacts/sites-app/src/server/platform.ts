@@ -229,12 +229,6 @@ export async function handlePlatform(
     const displayName = textValue(body.displayName, "Display name", 2, 80);
     const password = textValue(body.password, "Password", 10, 200);
     const isOwnerRegistration = email === OWNER_ADMIN_EMAIL;
-    if (!isOwnerRegistration)
-      throw new ApiError(
-        403,
-        "GOOGLE_SIGNUP_REQUIRED",
-        "New accounts must first verify their identity with Google.",
-      );
     if (isOwnerRegistration) {
       const expectedCode = bindings().OWNER_SETUP_CODE;
       const suppliedCode =
@@ -287,7 +281,7 @@ export async function handlePlatform(
         email,
         await hashPassword(password),
         displayName,
-        isOwnerRegistration ? 1 : 0,
+        1,
         timestamp,
         timestamp,
       ],

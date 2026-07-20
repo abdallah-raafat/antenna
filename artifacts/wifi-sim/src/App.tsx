@@ -1,5 +1,5 @@
 import { Route, Switch, Router as WouterRouter } from "wouter";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -85,10 +85,6 @@ function Router() {
 }
 
 function App() {
-  useEffect(() => {
-    document.getElementById("spark-server-boot")?.remove();
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
