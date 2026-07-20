@@ -75,7 +75,8 @@ export async function secureTokenEquals(
   if (providedHash.length !== expectedHash.length) return false;
   let difference = 0;
   for (let index = 0; index < providedHash.length; index += 1)
-    difference |= providedHash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
+    difference |=
+      providedHash.charCodeAt(index) ^ expectedHash.charCodeAt(index);
   return difference === 0;
 }
 
@@ -208,9 +209,7 @@ function requestNetwork(request: Request) {
   };
 }
 
-async function entitlements(
-  user: UserRow,
-): Promise<{
+async function entitlements(user: UserRow): Promise<{
   role: InternalRole;
   plan: Plan;
   blocked: boolean;
@@ -234,22 +233,12 @@ async function entitlements(
         "SELECT internal_role,active FROM administrators WHERE normalized_email=?",
         [user.normalized_email],
       );
-  const invite = await first<{ plan: "basic" | "pro" }>(
-    db,
-    `SELECT r.plan FROM subscription_invitation_redemptions r
-    JOIN subscription_invitations i ON i.code=r.code
-    WHERE r.user_id=? AND i.active=1 AND (i.expires_at IS NULL OR i.expires_at>?)
-    ORDER BY CASE r.plan WHEN 'pro' THEN 2 ELSE 1 END DESC LIMIT 1`,
-    [user.uid, now()],
-  );
   const role: InternalRole = isOwner
     ? "owner"
     : administrator?.active === 1
       ? administrator.internal_role
       : "user";
-  const plan: Plan = isOwner
-    ? "pro"
-    : (user.direct_plan ?? invite?.plan ?? "free");
+  const plan: Plan = "free";
   return {
     role,
     plan,
@@ -382,7 +371,6 @@ export function authPayload(session: Session | null) {
     },
     role: publicRole(session.role),
     internalRole: session.role,
-    plan: session.plan,
     features: PLAN_FEATURES[session.plan],
     blocked: session.blocked,
     blockReason: session.blockReason,
@@ -412,14 +400,12 @@ export async function requireSession(
   return session;
 }
 
-export function requirePlan(session: Session, minimum: "basic" | "pro"): void {
-  const rank = { free: 0, basic: 1, pro: 2 };
-  if (rank[session.plan] < rank[minimum])
-    throw new ApiError(
-      403,
-      "PLAN_REQUIRED",
-      `${minimum === "pro" ? "Pro" : "Basic"} access is required.`,
-    );
+export function requirePlan(
+  _session: Session,
+  _minimum: "basic" | "pro",
+): void {
+  // Kept as a compatibility hook for existing handlers. Every authenticated
+  // account now has the complete feature set; there are no paid access tiers.
 }
 
 export function requireRole(session: Session, roles: InternalRole[]): void {

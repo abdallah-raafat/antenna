@@ -1,4 +1,3 @@
-export type Plan = "free" | "basic" | "pro";
 export type Role = "Owner" | "Administrator" | "User";
 
 export interface SessionPayload {
@@ -12,7 +11,6 @@ export interface SessionPayload {
   };
   role?: Role;
   internalRole?: "owner" | "admin" | "restricted_admin" | "user";
-  plan?: Plan;
   features?: Record<string, boolean>;
   blocked?: boolean;
   blockReason?: string | null;
@@ -106,12 +104,6 @@ export const ProfileService = {
     ),
 };
 
-export const SubscriptionService = {
-  get: () => request<any>("/plans"),
-  redeem: (code: string) =>
-    request<any>("/plans/redeem", json("POST", { code })),
-};
-
 export const WorkspaceService = {
   saves: () => request<any[]>("/saves"),
   save: (body: unknown) =>
@@ -157,25 +149,14 @@ export const SupportService = {
 export const SessionService = {
   list: () => request<any>("/sessions"),
   heartbeat: () => request("/sessions/heartbeat", json("POST")),
-  end: (id: string) => request(`/sessions/${encodeURIComponent(id)}`, json("DELETE")),
+  end: (id: string) =>
+    request(`/sessions/${encodeURIComponent(id)}`, json("DELETE")),
 };
 
 export const AdminService = {
   overview: () => request<any>("/admin/overview"),
   users: (search = "") =>
     request<any[]>(`/admin/users?q=${encodeURIComponent(search)}`),
-  invitations: () => request<any[]>("/admin/invitations"),
-  createInvitation: (body: unknown) =>
-    request<any>("/admin/invitations", json("POST", body)),
-  setInvitationActive: (code: string, active: boolean) =>
-    request(
-      `/admin/invitations/${encodeURIComponent(code)}`,
-      json("PATCH", { active }),
-    ),
-  deleteInvitation: (code: string) =>
-    request(`/admin/invitations/${encodeURIComponent(code)}`, json("DELETE")),
-  setPlan: (id: string, plan: Plan | null) =>
-    request(`/admin/users/${id}/plan`, json("PATCH", { plan })),
   block: (id: string, reason: string) =>
     request(`/admin/users/${id}/block`, json("POST", { reason })),
   unblock: (id: string) => request(`/admin/users/${id}/unblock`, json("POST")),
@@ -186,7 +167,10 @@ export const AdminService = {
     request("/admin/administrators", json("POST", { email, role })),
   administrators: () => request<any[]>("/admin/administrators"),
   removeAdministrator: (email: string) =>
-    request(`/admin/administrators/${encodeURIComponent(email)}`, json("DELETE")),
+    request(
+      `/admin/administrators/${encodeURIComponent(email)}`,
+      json("DELETE"),
+    ),
   sessions: () => request<any[]>("/admin/sessions"),
   network: () => request<any>("/admin/network"),
   support: () => request<any[]>("/admin/support"),

@@ -21,14 +21,14 @@ export type InternalRole = "owner" | "admin" | "restricted_admin" | "user";
 export const PLAN_FEATURES = {
   free: {
     coreAccess: true,
-    expandedCatalog: false,
-    fullCatalog: false,
+    expandedCatalog: true,
+    fullCatalog: true,
     aiTools: false,
-    advancedAnalysis: false,
-    cloudSave: false,
-    activityHistory: false,
-    reportExport: false,
-    collaboration: false,
+    advancedAnalysis: true,
+    cloudSave: true,
+    activityHistory: true,
+    reportExport: true,
+    collaboration: true,
   },
   basic: {
     coreAccess: true,
@@ -53,28 +53,6 @@ export const PLAN_FEATURES = {
     collaboration: true,
   },
 } as const;
-
-export const PLAN_CATALOG = [
-  {
-    id: "free",
-    name: "Free",
-    monthlyPriceUsd: 0,
-    description: "Core simulation access",
-  },
-  {
-    id: "basic",
-    name: "Basic",
-    monthlyPriceUsd: 10,
-    description: "Cloud saves, history, and advanced analysis",
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    monthlyPriceUsd: 25,
-    description:
-      "Reports, collaboration, messaging, and every simulator capability",
-  },
-] as const;
 
 export class ApiError extends Error {
   constructor(

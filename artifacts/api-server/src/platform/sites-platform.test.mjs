@@ -18,7 +18,6 @@ test("Sites derives permanent owner access only from the verified canonical emai
     auth,
     /user\.email_verified === 1 && user\.normalized_email === OWNER_ADMIN_EMAIL/,
   );
-  assert.match(auth, /const plan: Plan = isOwner[\s\S]{0,40}\? "pro"/);
   assert.match(platform, /OWNER_PROTECTED/);
 });
 
@@ -37,9 +36,14 @@ test("Password registration protects owner setup and keeps local email out of ve
   assert.match(platform, /OWNER_SETUP_REQUIRED/);
   assert.match(platform, /secureTokenEquals\(suppliedCode, expectedCode\)/);
   assert.match(platform, /isOwnerRegistration \? 1 : 0/);
-  assert.match(auth, /!session\.emailVerified && session\.provider !== "password"/);
+  assert.match(
+    auth,
+    /!session\.emailVerified && session\.provider !== "password"/,
+  );
   assert.doesNotMatch(
-    platform.match(/matches\(parts, "auth", "register"\)[\s\S]*?matches\(parts, "auth", "login"\)/)?.[0] ?? "",
+    platform.match(
+      /matches\(parts, "auth", "register"\)[\s\S]*?matches\(parts, "auth", "login"\)/,
+    )?.[0] ?? "",
     /INSERT INTO email_directory/,
   );
 });
@@ -49,8 +53,6 @@ test("Sites database contains the required account and collaboration domains", (
     "users",
     "administrators",
     "access_control",
-    "subscription_invitations",
-    "subscription_invitation_redemptions",
     "saved_records",
     "activity_history",
     "friend_requests",
@@ -67,19 +69,21 @@ test("Sites database contains the required account and collaboration domains", (
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
 });
 
-test("Sites enforces plan and role authorization in server handlers", () => {
+test("Sites includes every feature without paid tiers and still enforces roles", () => {
   assert.match(platform, /requirePlan\(session, "basic"\)/);
   assert.match(platform, /requirePlan\(session, "pro"\)/);
+  assert.match(auth, /Every authenticated[\s\S]*complete feature set/);
+  assert.match(core, /free:[\s\S]*fullCatalog: true[\s\S]*collaboration: true/);
   assert.match(platform, /requireRole\(session, \["owner"\]\)/);
   assert.match(platform, /requireRole\(session, \["owner", "admin"\]\)/);
   assert.match(platform, /restricted_admin/);
 });
 
-test("Sites protects invitation limits and duplicate redemption transactionally", () => {
-  assert.match(schema, /PRIMARY KEY \(code,user_id\)/);
-  assert.match(platform, /INVITATION_EXHAUSTED/);
-  assert.match(platform, /ALREADY_REDEEMED/);
-  assert.match(platform, /i\.active=1/);
+test("Sites removes subscriptions, prices, and invitation-code APIs", () => {
+  assert.doesNotMatch(schema, /subscription_invitation/);
+  assert.doesNotMatch(platform, /matches\(parts, "plans"/);
+  assert.doesNotMatch(platform, /"admin", "invitations"/);
+  assert.doesNotMatch(core, /monthlyPriceUsd|PLAN_CATALOG/);
 });
 
 test("Sites prevents directory listing and validates conversation membership", () => {

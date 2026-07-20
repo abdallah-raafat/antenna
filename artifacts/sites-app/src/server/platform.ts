@@ -1,8 +1,6 @@
 import {
   ApiError,
   OWNER_ADMIN_EMAIL,
-  PLAN_CATALOG,
-  PLAN_FEATURES,
   all,
   bindings,
   bodyJson,
@@ -167,14 +165,6 @@ async function notification(
   );
 }
 
-function featureResponse(session: Session) {
-  return {
-    current: session.plan,
-    features: PLAN_FEATURES[session.plan],
-    catalog: PLAN_CATALOG,
-  };
-}
-
 export async function handlePlatform(
   request: Request,
   parts: string[],
@@ -192,7 +182,6 @@ export async function handlePlatform(
     );
     return response(
       {
-        plans: PLAN_CATALOG,
         googleClientId: bindings().GOOGLE_CLIENT_ID ?? null,
         turnstileSiteKey: bindings().TURNSTILE_SITE_KEY ?? null,
         siteAuthEnabled: false,
@@ -223,7 +212,9 @@ export async function handlePlatform(
     if (isOwnerRegistration) {
       const expectedCode = bindings().OWNER_SETUP_CODE;
       const suppliedCode =
-        typeof body.ownerSetupCode === "string" ? body.ownerSetupCode.trim() : "";
+        typeof body.ownerSetupCode === "string"
+          ? body.ownerSetupCode.trim()
+          : "";
       if (
         !expectedCode ||
         !suppliedCode ||
@@ -649,8 +640,6 @@ export async function handlePlatform(
         profile_complete: Boolean(account.profile_complete),
         role: publicRole(session.role),
         internalRole: session.role,
-        plan: session.plan,
-        features: PLAN_FEATURES[session.plan],
       },
       200,
       headers,
@@ -875,91 +864,6 @@ export async function handlePlatform(
     );
     clearSessionCookie(headers);
     return response({ ok: true }, 200, headers);
-  }
-
-  if (method === "GET" && matches(parts, "plans"))
-    return response(featureResponse(session), 200, headers);
-
-  if (method === "POST" && matches(parts, "plans", "redeem")) {
-    await rateLimit(request, "redeem", 10, 15 * 60_000, session.uid);
-    const body = await bodyJson(request);
-    const code = textValue(body.code, "Invitation code", 4, 120).toUpperCase();
-    const invitation = await first<{
-      code: string;
-      plan: "basic" | "pro";
-      active: number;
-      max_redemptions: number;
-      expires_at: string | null;
-    }>(db, "SELECT * FROM subscription_invitations WHERE code=?", [code]);
-    if (!invitation)
-      throw new ApiError(
-        404,
-        "INVITATION_INVALID",
-        "That invitation code does not exist.",
-      );
-    if (!invitation.active)
-      throw new ApiError(
-        409,
-        "INVITATION_DISABLED",
-        "That invitation is disabled.",
-      );
-    if (invitation.expires_at && invitation.expires_at <= now())
-      throw new ApiError(
-        409,
-        "INVITATION_EXPIRED",
-        "That invitation has expired.",
-      );
-    if (
-      await first(
-        db,
-        "SELECT 1 AS found FROM subscription_invitation_redemptions WHERE code=? AND user_id=?",
-        [code, session.uid],
-      )
-    )
-      throw new ApiError(
-        409,
-        "ALREADY_REDEEMED",
-        "You already redeemed this invitation.",
-      );
-    const count = await first<{ count: number }>(
-      db,
-      "SELECT count(*) AS count FROM subscription_invitation_redemptions WHERE code=?",
-      [code],
-    );
-    if ((count?.count ?? 0) >= invitation.max_redemptions)
-      throw new ApiError(
-        409,
-        "INVITATION_EXHAUSTED",
-        "That invitation has reached its user limit.",
-      );
-    await run(
-      db,
-      `INSERT INTO subscription_invitation_redemptions(code,user_id,plan,redeemed_at)
-      SELECT code,?,?,? FROM subscription_invitations WHERE code=? AND active=1
-      AND (expires_at IS NULL OR expires_at>?)
-      AND (SELECT count(*) FROM subscription_invitation_redemptions WHERE code=?) < max_redemptions`,
-      [session.uid, invitation.plan, now(), code, now(), code],
-    );
-    if (
-      !(await first(
-        db,
-        "SELECT 1 AS found FROM subscription_invitation_redemptions WHERE code=? AND user_id=?",
-        [code, session.uid],
-      ))
-    )
-      throw new ApiError(
-        409,
-        "INVITATION_EXHAUSTED",
-        "That invitation was redeemed by someone else at the same time. Try another code.",
-      );
-    await activity(
-      session.uid,
-      "invitation_redeemed",
-      "subscription",
-      code,
-      `Redeemed ${invitation.plan} access`,
-    );
-    return response({ ok: true, plan: invitation.plan }, 200, headers);
   }
 
   if (method === "GET" && matches(parts, "saves")) {
@@ -1797,25 +1701,14 @@ export async function handlePlatform(
     const search = (url.searchParams.get("q") ?? "").trim().toLowerCase();
     const rows = await all(
       db,
-      `SELECT u.uid,u.email,u.display_name,u.country_code,u.occupation,u.organization,u.email_verified,u.profile_complete,u.direct_plan,u.created_at,u.last_login_at,
+      `SELECT u.uid,u.email,u.display_name,u.country_code,u.occupation,u.organization,u.email_verified,u.profile_complete,u.created_at,u.last_login_at,
       CASE WHEN u.normalized_email=? AND u.email_verified=1 THEN 'owner' WHEN a.active=1 THEN a.internal_role ELSE 'user' END AS internal_role,
-      CASE WHEN u.normalized_email=? AND u.email_verified=1 THEN 'pro' WHEN u.direct_plan IS NOT NULL THEN u.direct_plan ELSE COALESCE((
-        SELECT r.plan FROM subscription_invitation_redemptions r JOIN subscription_invitations i ON i.code=r.code WHERE r.user_id=u.uid AND i.active=1 AND (i.expires_at IS NULL OR i.expires_at>?) ORDER BY CASE r.plan WHEN 'pro' THEN 2 ELSE 1 END DESC LIMIT 1
-      ),'free') END AS plan,
       COALESCE(ac.blocked,0) AS blocked,ac.reason AS block_reason,
       (SELECT count(*) FROM saved_records sr WHERE sr.owner_id=u.uid) AS project_count,
       (SELECT count(*) FROM activity_history ah WHERE ah.owner_id=u.uid) AS activity_count
       FROM users u LEFT JOIN administrators a ON a.normalized_email=u.normalized_email LEFT JOIN access_control ac ON ac.normalized_email=u.normalized_email
       WHERE u.deleted_at IS NULL AND (?='' OR u.normalized_email LIKE '%'||?||'%' OR lower(u.display_name) LIKE '%'||?||'%') ORDER BY u.created_at DESC LIMIT ?`,
-      [
-        OWNER_ADMIN_EMAIL,
-        OWNER_ADMIN_EMAIL,
-        now(),
-        search,
-        search,
-        search,
-        pageLimit(url, 100, 250),
-      ],
+      [OWNER_ADMIN_EMAIL, search, search, search, pageLimit(url, 100, 250)],
     );
     return response(
       rows.map((row: any) => ({
@@ -1860,171 +1753,6 @@ export async function handlePlatform(
       200,
       headers,
     );
-  }
-
-  if (method === "GET" && matches(parts, "admin", "invitations")) {
-    requireRole(session, ["owner"]);
-    return response(
-      await all(
-        db,
-        `SELECT i.code,i.plan,i.label,i.max_redemptions,(SELECT count(*) FROM subscription_invitation_redemptions r WHERE r.code=i.code) AS redemption_count,
-      i.active,i.expires_at,i.created_at FROM subscription_invitations i ORDER BY i.created_at DESC`,
-      ),
-      200,
-      headers,
-    );
-  }
-
-  if (method === "POST" && matches(parts, "admin", "invitations")) {
-    requireRole(session, ["owner"]);
-    await rateLimit(request, "admin-invitation", 20, 60 * 60_000, session.uid);
-    const body = await bodyJson(request);
-    const plan: "basic" | "pro" =
-      body.plan === "pro"
-        ? "pro"
-        : body.plan === "basic"
-          ? "basic"
-          : (() => {
-              throw new ApiError(400, "INVALID_PLAN", "Choose Basic or Pro.");
-            })();
-    const code =
-      typeof body.code === "string" && body.code.trim()
-        ? textValue(body.code, "Code", 4, 120).toUpperCase()
-        : newId().replaceAll("-", "").slice(0, 12).toUpperCase();
-    const max = Math.min(Math.max(Number(body.maxRedemptions) || 1, 1), 10_000);
-    const timestamp = now();
-    await run(
-      db,
-      "INSERT INTO subscription_invitations(code,plan,label,max_redemptions,expires_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-      [
-        code,
-        plan,
-        typeof body.label === "string" ? body.label.slice(0, 120) : null,
-        max,
-        body.expiresAt ? new Date(String(body.expiresAt)).toISOString() : null,
-        session.uid,
-        timestamp,
-        timestamp,
-      ],
-    ).catch(() => {
-      throw new ApiError(
-        409,
-        "CODE_EXISTS",
-        "That invitation code already exists.",
-      );
-    });
-    await audit(
-      request,
-      session.uid,
-      "invitation_created",
-      "invitation",
-      code,
-      undefined,
-      { plan, max },
-    );
-    return response({ code }, 201, headers);
-  }
-
-  if (matches(parts, "admin", "invitations", ":code")) {
-    requireRole(session, ["owner"]);
-    const code = idPart(parts, 2).toUpperCase();
-    if (method === "PATCH") {
-      const body = await bodyJson(request);
-      const active = body.active === true;
-      if (
-        !(await first(
-          db,
-          "SELECT 1 AS found FROM subscription_invitations WHERE code=?",
-          [code],
-        ))
-      )
-        throw new ApiError(404, "NOT_FOUND", "Invitation not found.");
-      await run(
-        db,
-        "UPDATE subscription_invitations SET active=?,updated_at=? WHERE code=?",
-        [active ? 1 : 0, now(), code],
-      );
-      await audit(
-        request,
-        session.uid,
-        active ? "invitation_activated" : "invitation_deactivated",
-        "invitation",
-        code,
-      );
-      return response({ ok: true }, 200, headers);
-    }
-    if (method === "DELETE") {
-      const invitation = await first<{ active: number }>(
-        db,
-        "SELECT active FROM subscription_invitations WHERE code=?",
-        [code],
-      );
-      if (!invitation)
-        throw new ApiError(404, "NOT_FOUND", "Invitation not found.");
-      if (invitation.active)
-        throw new ApiError(
-          409,
-          "INVITATION_ACTIVE",
-          "Disable the invitation before deleting it.",
-        );
-      await audit(
-        request,
-        session.uid,
-        "invitation_deleted",
-        "invitation",
-        code,
-      );
-      await run(db, "DELETE FROM subscription_invitations WHERE code=?", [
-        code,
-      ]);
-      return response({ ok: true }, 200, headers);
-    }
-  }
-
-  if (method === "PATCH" && matches(parts, "admin", "users", ":id", "plan")) {
-    requireRole(session, ["owner"]);
-    const id = idPart(parts, 2);
-    const body = await bodyJson(request);
-    const plan: Plan | null =
-      body.plan === null
-        ? null
-        : body.plan === "pro"
-          ? "pro"
-          : body.plan === "basic"
-            ? "basic"
-            : (() => {
-                throw new ApiError(
-                  400,
-                  "INVALID_PLAN",
-                  "Choose Basic, Pro, or no direct plan.",
-                );
-              })();
-    const target = await first<{
-      normalized_email: string;
-      direct_plan: string | null;
-    }>(db, "SELECT normalized_email,direct_plan FROM users WHERE uid=?", [id]);
-    if (!target) throw new ApiError(404, "NOT_FOUND", "User not found.");
-    if (target.normalized_email === OWNER_ADMIN_EMAIL && plan !== "pro")
-      throw new ApiError(
-        403,
-        "OWNER_PROTECTED",
-        "The permanent owner always has Pro access.",
-      );
-    await run(db, "UPDATE users SET direct_plan=?,updated_at=? WHERE uid=?", [
-      plan,
-      now(),
-      id,
-    ]);
-    await audit(
-      request,
-      session.uid,
-      "user_plan_changed",
-      "user",
-      id,
-      { directPlan: target.direct_plan },
-      { directPlan: plan },
-    );
-    return response({ ok: true }, 200, headers);
   }
 
   if (

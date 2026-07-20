@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ProfileService, SubscriptionService } from "@/services/platform";
+import { ProfileService } from "@/services/platform";
 import { ErrorText, Panel, button, field, subtleButton } from "./shared";
 
 const COUNTRY_CODES =
@@ -132,35 +132,21 @@ export function ProfileSetup({ standalone = false }: { standalone?: boolean }) {
 }
 
 export default function AccountPage() {
-  const { session, refresh, logout } = useAuth();
+  const { session, logout } = useAuth();
   const [account, setAccount] = useState<any>();
-  const [plans, setPlans] = useState<any>();
-  const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
   useEffect(() => {
     void ProfileService.get().then(setAccount);
-    void SubscriptionService.get().then(setPlans);
   }, []);
-  const redeem = async () => {
-    try {
-      await SubscriptionService.redeem(code);
-      setNotice("Invitation redeemed. Your access has been updated.");
-      setCode("");
-      await refresh();
-      setPlans(await SubscriptionService.get());
-    } catch (e) {
-      setError(e);
-    }
-  };
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-white">Account</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Identity, profile, access, and security.
+          Identity, profile, and security.
         </p>
       </div>
       <Panel title="Account identity">
@@ -172,10 +158,6 @@ export default function AccountPage() {
           <div>
             <dt className="text-muted-foreground">Role</dt>
             <dd>{session?.role}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Current plan</dt>
-            <dd className="capitalize text-primary">{session?.plan}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Verified</dt>
@@ -266,43 +248,12 @@ export default function AccountPage() {
           Use at least 10 characters with a letter and number.
         </p>
       </Panel>
-      <Panel
-        title="Plans and invitations"
-        subtitle="Invitation codes grant access immediately. Direct admin assignments take precedence."
-      >
-        <div className="grid gap-3 md:grid-cols-3">
-          {plans?.catalog?.map((p: any) => (
-            <div
-              key={p.id}
-              className={`rounded-lg border p-4 ${p.id === plans.current ? "border-primary bg-primary/5" : "border-border"}`}
-            >
-              <p className="font-semibold">{p.name}</p>
-              <p className="my-2 text-2xl font-bold">
-                ${p.monthlyPriceUsd}
-                <span className="text-xs font-normal text-muted-foreground">
-                  /mo
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground">{p.description}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-5 flex gap-2">
-          <input
-            className={field}
-            placeholder="Invitation code"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
-          <button className={button} onClick={redeem}>
-            Redeem
-          </button>
-        </div>
-        {notice && <p className="mt-3 text-sm text-green-300">{notice}</p>}
-        <div className="mt-3">
-          <ErrorText error={error} />
-        </div>
-      </Panel>
+      {notice && (
+        <p className="rounded border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-300">
+          {notice}
+        </p>
+      )}
+      <ErrorText error={error} />
       {session?.internalRole !== "owner" && (
         <Panel
           title="Delete account"

@@ -102,26 +102,6 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS subscription_invitations (
-  code TEXT PRIMARY KEY,
-  plan TEXT NOT NULL CHECK (plan IN ('basic','pro')),
-  label TEXT,
-  max_redemptions INTEGER NOT NULL CHECK (max_redemptions > 0),
-  active INTEGER NOT NULL DEFAULT 1,
-  expires_at TEXT,
-  created_by TEXT REFERENCES users(uid) ON DELETE SET NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS subscription_invitation_redemptions (
-  code TEXT NOT NULL REFERENCES subscription_invitations(code) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(uid) ON DELETE CASCADE,
-  plan TEXT NOT NULL CHECK (plan IN ('basic','pro')),
-  redeemed_at TEXT NOT NULL,
-  PRIMARY KEY (code,user_id)
-);
-
 CREATE TABLE IF NOT EXISTS saved_records (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users(uid) ON DELETE CASCADE,
@@ -294,7 +274,6 @@ CREATE TABLE IF NOT EXISTS aggregate_statistics (
 CREATE INDEX IF NOT EXISTS users_email_idx ON users(normalized_email);
 CREATE INDEX IF NOT EXISTS login_sessions_owner_active ON login_sessions(owner_id,last_seen_at DESC) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS network_logs_owner_time ON network_access_logs(owner_id,occurred_at DESC);
-CREATE INDEX IF NOT EXISTS redemptions_user_time ON subscription_invitation_redemptions(user_id,redeemed_at DESC);
 CREATE INDEX IF NOT EXISTS saved_records_owner_time ON saved_records(owner_id,updated_at DESC);
 CREATE INDEX IF NOT EXISTS activity_owner_time ON activity_history(owner_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS friend_requests_recipient ON friend_requests(recipient_id,status,created_at DESC);
