@@ -57,6 +57,14 @@ test("Password changes require a single-use email confirmation token", () => {
   assert.doesNotMatch(platform, /"account", "set-password"/);
 });
 
+test("Administrator assignment binds every SQL placeholder", () => {
+  assert.match(
+    platform,
+    /INSERT INTO administrators[^\n]+VALUES\(\?,\?,1,\?,\?,\?,\?\)/,
+  );
+  assert.match(platform, /"ACCOUNT_REQUIRED"/);
+});
+
 test("Sites database contains the required account and collaboration domains", () => {
   for (const table of [
     "users",

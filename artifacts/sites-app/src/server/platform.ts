@@ -1999,7 +1999,7 @@ export async function handlePlatform(
     const timestamp = now();
     await run(
       db,
-      `INSERT INTO administrators(normalized_email,internal_role,active,created_by,updated_by,created_at,updated_at) VALUES(?,?,1,?,?,?,?,?)
+      `INSERT INTO administrators(normalized_email,internal_role,active,created_by,updated_by,created_at,updated_at) VALUES(?,?,1,?,?,?,?)
       ON CONFLICT(normalized_email) DO UPDATE SET internal_role=excluded.internal_role,active=1,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
       [email, role, session.uid, session.uid, timestamp, timestamp],
     );
