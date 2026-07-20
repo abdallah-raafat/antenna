@@ -4,6 +4,10 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-07-19",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "GOOGLE_CLIENT_ID": "229186401599-r8g8iism0oe8ocln4g8av9s5pn1mrd83.apps.googleusercontent.com",
+    "PUBLIC_APP_URL": "https://antenna.abdallahrafat73.workers.dev",
+  },
   "assets": {
     "directory": "dist/client",
     "not_found_handling": "none",
