@@ -460,7 +460,7 @@ export async function handlePlatform(
     await run(
       db,
       `INSERT INTO email_directory(normalized_email,owner_id,display_name,avatar_url,updated_at)
-      SELECT normalized_email,uid,display_name,avatar_url FROM users WHERE uid=?
+      SELECT normalized_email,uid,display_name,avatar_url,updated_at FROM users WHERE uid=?
       ON CONFLICT(normalized_email) DO UPDATE SET owner_id=excluded.owner_id,display_name=excluded.display_name,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at`,
       [user.uid],
     );
