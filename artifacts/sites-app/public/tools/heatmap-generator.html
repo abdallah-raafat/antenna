@@ -1260,7 +1260,7 @@ async function analyzePlanWithAI(){
       hf.env.allowLocalModels=false;
       hf.env.allowRemoteModels=true;
       hf.env.remoteHost=`${window.location.origin}/api/model-files/`;
-      hf.env.remotePathTemplate="{model}/resolve/{revision}/{file}";
+      hf.env.remotePathTemplate="{model}/resolve/{revision}/";
       hf.env.useBrowserCache=true;
       planSegmenter=await hf.pipeline("image-segmentation","Xenova/segformer-b0-finetuned-ade-512-512",{
         progress_callback:p=>{
