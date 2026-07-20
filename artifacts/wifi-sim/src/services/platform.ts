@@ -15,6 +15,7 @@ export interface SessionPayload {
   blocked?: boolean;
   blockReason?: string | null;
   provider?: string;
+  hasPassword?: boolean;
 }
 
 export class ApiError extends Error {
@@ -90,6 +91,11 @@ export const ProfileService = {
   get: () => request<any>("/account"),
   update: (body: unknown) =>
     request<{ ok: true }>("/account/profile", json("PATCH", body)),
+  setInitialPassword: (password: string) =>
+    request<{ ok: true }>(
+      "/account/initial-password",
+      json("POST", { password }),
+    ),
   requestPasswordChange: () =>
     request<{ ok: true }>("/account/password-change/request", json("POST")),
   requestEmailChange: (newEmail: string, password: string) =>

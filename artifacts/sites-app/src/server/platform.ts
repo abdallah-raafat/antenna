@@ -229,11 +229,11 @@ export async function handlePlatform(
     const displayName = textValue(body.displayName, "Display name", 2, 80);
     const password = textValue(body.password, "Password", 10, 200);
     const isOwnerRegistration = email === OWNER_ADMIN_EMAIL;
-    if (!isOwnerRegistration && !emailDeliveryEnabled())
+    if (!isOwnerRegistration)
       throw new ApiError(
-        503,
-        "EMAIL_NOT_CONFIGURED",
-        "Email account creation is temporarily unavailable because confirmation delivery is not configured.",
+        403,
+        "GOOGLE_SIGNUP_REQUIRED",
+        "New accounts must first verify their identity with Google.",
       );
     if (isOwnerRegistration) {
       const expectedCode = bindings().OWNER_SETUP_CODE;
@@ -292,29 +292,12 @@ export async function handlePlatform(
         timestamp,
       ],
     );
-    if (!isOwnerRegistration) {
-      const token = await createVerificationToken(uid, "verify_email");
-      const delivered = await sendVerification(
-        email,
-        displayName,
-        token,
-        request,
-      );
-      if (!delivered) {
-        await run(db, "DELETE FROM users WHERE uid=?", [uid]);
-        throw new ApiError(
-          503,
-          "EMAIL_DELIVERY_FAILED",
-          "The confirmation email could not be delivered, so the account was not created.",
-        );
-      }
-    }
     await startNativeSession(request, uid, "password", headers);
     await audit(request, uid, "account_registered", "user", uid);
     return response(
       {
         ok: true,
-        verificationRequired: !isOwnerRegistration,
+        verificationRequired: false,
         localAccount: true,
       },
       201,
@@ -791,6 +774,42 @@ export async function handlePlatform(
       "account",
       session.uid,
       "Profile updated",
+    );
+    return response({ ok: true }, 200, headers);
+  }
+
+  if (method === "POST" && matches(parts, "account", "initial-password")) {
+    await rateLimit(request, "initial-password", 5, 15 * 60_000, session.uid);
+    const existing = await first<{ password_hash: string | null }>(
+      db,
+      "SELECT password_hash FROM users WHERE uid=?",
+      [session.uid],
+    );
+    if (!existing)
+      throw new ApiError(
+        404,
+        "ACCOUNT_NOT_FOUND",
+        "The account no longer exists.",
+      );
+    if (existing.password_hash)
+      throw new ApiError(
+        409,
+        "PASSWORD_ALREADY_SET",
+        "This account already has a password.",
+      );
+    const body = await bodyJson(request);
+    const password = textValue(body.password, "Password", 10, 200);
+    await run(
+      db,
+      "UPDATE users SET password_hash=?,provider_ids=CASE WHEN instr(provider_ids,'password')=0 THEN '[\"google\",\"password\"]' ELSE provider_ids END,updated_at=? WHERE uid=? AND password_hash IS NULL",
+      [await hashPassword(password), now(), session.uid],
+    );
+    await audit(
+      request,
+      session.uid,
+      "initial_password_set",
+      "user",
+      session.uid,
     );
     return response({ ok: true }, 200, headers);
   }

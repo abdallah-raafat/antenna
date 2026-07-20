@@ -30,12 +30,7 @@ function loadGoogleScript() {
 export default function AuthPage() {
   const { refresh } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [form, setForm] = useState({
-    email: "",
-    password: "",
-    displayName: "",
-    ownerSetupCode: "",
-  });
+  const [form, setForm] = useState({ email: "", password: "" });
   const [config, setConfig] = useState<any>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -55,6 +50,7 @@ export default function AuthPage() {
     const timer = window.setInterval(() => {
       if (!window.google || !googleRef.current) return;
       window.clearInterval(timer);
+      googleRef.current.replaceChildren();
       window.google.accounts.id.initialize({
         client_id: config.googleClientId,
         ux_mode: "popup",
@@ -78,21 +74,19 @@ export default function AuthPage() {
         theme: "filled_black",
         size: "large",
         shape: "rectangular",
-        text: "signin_with",
+        text: mode === "register" ? "signup_with" : "signin_with",
         width: 320,
       });
     }, 150);
     return () => window.clearInterval(timer);
-  }, [config?.googleClientId, refresh]);
+  }, [config?.googleClientId, mode, refresh]);
 
-  const submit = async (event: React.FormEvent) => {
+  const login = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(undefined);
     try {
-      if (mode === "register") await AuthService.register(form);
-      else
-        await AuthService.login({ email: form.email, password: form.password });
+      await AuthService.login(form);
       await refresh();
     } catch (cause) {
       setError(cause);
@@ -161,134 +155,73 @@ export default function AuthPage() {
           </button>
         </div>
 
-        <form onSubmit={submit} className="space-y-3">
-          {mode === "register" && (
-            <div>
-              <label
-                className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                htmlFor="display-name"
-              >
-                Full name
-              </label>
-              <input
-                id="display-name"
-                className={field}
-                value={form.displayName}
-                onChange={(event) =>
-                  setForm({ ...form, displayName: event.target.value })
-                }
-                autoComplete="name"
-                required
-                minLength={2}
-              />
-            </div>
-          )}
-          <div>
-            <label
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
-              htmlFor="email"
-            >
-              Email
-            </label>
-            <input
-              id="email"
-              className={field}
-              type="email"
-              value={form.email}
-              onChange={(event) =>
-                setForm({ ...form, email: event.target.value })
-              }
-              autoComplete="email"
-              required
-            />
-          </div>
-          <div>
-            <label
-              className="mb-1.5 block text-xs font-medium text-muted-foreground"
-              htmlFor="password"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              className={field}
-              type="password"
-              value={form.password}
-              onChange={(event) =>
-                setForm({ ...form, password: event.target.value })
-              }
-              autoComplete={
-                mode === "register" ? "new-password" : "current-password"
-              }
-              required
-              minLength={mode === "register" ? 10 : 1}
-            />
-            {mode === "register" && (
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
-                Use at least 10 characters with a letter and number.
-              </p>
-            )}
-          </div>
-          {mode === "register" && config?.ownerSetupEnabled && (
-            <div>
-              <label
-                className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                htmlFor="owner-code"
-              >
-                Owner setup code{" "}
-                <span className="font-normal">(owner only)</span>
-              </label>
-              <input
-                id="owner-code"
-                className={field}
-                type="password"
-                value={form.ownerSetupCode}
-                onChange={(event) =>
-                  setForm({ ...form, ownerSetupCode: event.target.value })
-                }
-                autoComplete="off"
-              />
-            </div>
-          )}
-          <ErrorText error={error} />
-          {mode === "register" && config && !config.emailDeliveryEnabled && (
-            <p className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
-              Email account creation is temporarily unavailable until
-              confirmation-email delivery is configured. Google sign-in remains
-              available.
-            </p>
-          )}
-          <button
-            className={`${button} w-full`}
-            disabled={
-              busy ||
-              config === undefined ||
-              (mode === "register" &&
-                !config?.emailDeliveryEnabled &&
-                !config?.ownerSetupEnabled)
-            }
-          >
-            {busy
-              ? "Please wait…"
-              : mode === "register"
-                ? "Create Account"
-                : "Sign In"}
-          </button>
-        </form>
+        {mode === "register" && (
+          <p className="mb-4 text-center text-sm text-muted-foreground">
+            Create your verified account with Google, then choose a password for
+            future email-and-password sign-ins.
+          </p>
+        )}
 
-        {config?.googleClientId && (
+        {config?.googleClientId ? (
+          <div className={busy ? "pointer-events-none opacity-60" : ""}>
+            <div ref={googleRef} className="flex min-h-11 justify-center" />
+          </div>
+        ) : (
+          <p className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs leading-5 text-amber-200">
+            Google sign-in is awaiting its Google OAuth Client ID.
+          </p>
+        )}
+
+        {mode === "login" && (
           <>
             <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
-              or
+              or use your password
               <span className="h-px flex-1 bg-border" />
             </div>
-            <div className={busy ? "pointer-events-none opacity-60" : ""}>
-              <div ref={googleRef} className="flex min-h-11 justify-center" />
-            </div>
+            <form onSubmit={login} className="space-y-3">
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="email"
+              >
+                Email
+                <input
+                  id="email"
+                  className={`${field} mt-1.5`}
+                  type="email"
+                  value={form.email}
+                  onChange={(event) =>
+                    setForm({ ...form, email: event.target.value })
+                  }
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              <label
+                className="block text-xs font-medium text-muted-foreground"
+                htmlFor="password"
+              >
+                Password
+                <input
+                  id="password"
+                  className={`${field} mt-1.5`}
+                  type="password"
+                  value={form.password}
+                  onChange={(event) =>
+                    setForm({ ...form, password: event.target.value })
+                  }
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button className={`${button} w-full`} disabled={busy}>
+                {busy ? "Please wait…" : "Sign In with Password"}
+              </button>
+            </form>
           </>
         )}
 
+        <ErrorText error={error} />
         <p className="mt-6 text-center text-xs leading-5 text-muted-foreground">
           By continuing, you agree to the{" "}
           <a className="text-primary hover:underline" href="/terms">

@@ -31,21 +31,29 @@ test("Cloudflare deployment uses Google identity, hashed sessions, and secure co
   assert.match(auth, /HttpOnly; Secure; SameSite=Lax/);
 });
 
-test("Password registration protects owner setup and requires verified email", () => {
+test("Password registration is reserved for owner recovery and Google creates users", () => {
   assert.match(core, /OWNER_SETUP_CODE\?: string/);
   assert.match(platform, /OWNER_SETUP_REQUIRED/);
   assert.match(platform, /secureTokenEquals\(suppliedCode, expectedCode\)/);
   assert.match(platform, /isOwnerRegistration \? 1 : 0/);
   assert.match(auth, /if \(!session\.emailVerified\)/);
-  assert.match(platform, /createVerificationToken\(uid, "verify_email"\)/);
-  assert.match(platform, /EMAIL_DELIVERY_FAILED/);
-  assert.match(platform, /verificationRequired: !isOwnerRegistration/);
+  assert.match(platform, /"GOOGLE_SIGNUP_REQUIRED"/);
+  assert.match(platform, /oauth2\.googleapis\.com\/tokeninfo/);
+  assert.match(platform, /profile\.email_verified !== "true"/);
   assert.doesNotMatch(
     platform.match(
       /matches\(parts, "auth", "register"\)[\s\S]*?matches\(parts, "auth", "login"\)/,
     )?.[0] ?? "",
     /INSERT INTO email_directory/,
   );
+});
+
+test("Google-created accounts can set one initial local password", () => {
+  assert.match(auth, /hasPassword: Boolean\(user\.password_hash\)/);
+  assert.match(platform, /"account", "initial-password"/);
+  assert.match(platform, /"PASSWORD_ALREADY_SET"/);
+  assert.match(platform, /initial_password_set/);
+  assert.match(platform, /provider_ids=CASE[\s\S]{0,200}google/);
 });
 
 test("Password changes require a single-use email confirmation token", () => {
