@@ -24,6 +24,11 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminRole, setAdminRole] = useState<"admin" | "restricted_admin">(
+    "admin",
+  );
+  const [adminBusy, setAdminBusy] = useState(false);
 
   const load = async () => {
     setError(undefined);
@@ -239,27 +244,47 @@ export default function AdminPage() {
           title="Administrator management"
           subtitle="Only the permanent owner can see internal administrator levels or change administrator authority."
         >
-          <button
-            className={`${button} mb-4`}
-            onClick={async () => {
-              const email = prompt("Verified administrator email:");
-              if (!email) return;
-              const restricted = confirm(
-                "Use restricted administrator access? OK = restricted, Cancel = full",
-              );
+          <form
+            className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setAdminBusy(true);
+              setError(undefined);
+              setNotice("");
               try {
-                await AdminService.assignAdmin(
-                  email,
-                  restricted ? "restricted_admin" : "admin",
-                );
+                await AdminService.assignAdmin(adminEmail.trim(), adminRole);
+                setAdminEmail("");
+                setNotice("Administrator access assigned.");
                 await load();
               } catch (cause) {
                 setError(cause);
+              } finally {
+                setAdminBusy(false);
               }
             }}
           >
-            Assign administrator
-          </button>
+            <input
+              className={field}
+              type="email"
+              placeholder="Existing account email"
+              value={adminEmail}
+              onChange={(event) => setAdminEmail(event.target.value)}
+              required
+            />
+            <select
+              className={field}
+              value={adminRole}
+              onChange={(event) =>
+                setAdminRole(event.target.value as "admin" | "restricted_admin")
+              }
+            >
+              <option value="admin">Full administrator</option>
+              <option value="restricted_admin">Restricted administrator</option>
+            </select>
+            <button className={button} disabled={adminBusy}>
+              {adminBusy ? "Assigning…" : "Assign administrator"}
+            </button>
+          </form>
           {!administrators.length ? (
             <Empty>No delegated administrators.</Empty>
           ) : (

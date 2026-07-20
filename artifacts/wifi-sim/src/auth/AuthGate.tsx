@@ -1,15 +1,19 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "./AuthProvider";
 import AuthPage from "@/pages/platform/auth";
 import { AuthService } from "@/services/platform";
 import VerifyPage from "@/pages/platform/verify";
+import ResetPasswordPage from "@/pages/platform/reset-password";
 import AnimatedBackground from "@/components/AnimatedBackground";
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const [path] = useLocation();
+  const [verificationError, setVerificationError] = useState<unknown>();
+  const [verificationBusy, setVerificationBusy] = useState(false);
   if (path === "/verify") return <VerifyPage />;
+  if (path === "/reset-password") return <ResetPasswordPage />;
   if (path === "/privacy" || path === "/terms") return <>{children}</>;
   if (loading)
     return (
@@ -31,7 +35,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </div>
     );
-  if (!session.user?.emailVerified && session.provider !== "password")
+  if (!session.user?.emailVerified)
     return (
       <div className="relative flex min-h-[100dvh] items-center justify-center p-4">
         <AnimatedBackground />
@@ -43,10 +47,26 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           </p>
           <button
             className="rounded bg-primary px-4 py-2 text-primary-foreground"
-            onClick={() => void AuthService.resendVerification()}
+            disabled={verificationBusy}
+            onClick={async () => {
+              setVerificationBusy(true);
+              setVerificationError(undefined);
+              try {
+                await AuthService.resendVerification();
+              } catch (cause) {
+                setVerificationError(cause);
+              } finally {
+                setVerificationBusy(false);
+              }
+            }}
           >
-            Send another link
+            {verificationBusy ? "Sending…" : "Send another link"}
           </button>
+          {verificationError instanceof Error && (
+            <p className="mt-3 text-sm text-red-300">
+              {verificationError.message}
+            </p>
+          )}
         </div>
       </div>
     );

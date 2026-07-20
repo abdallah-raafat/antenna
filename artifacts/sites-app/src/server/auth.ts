@@ -391,7 +391,7 @@ export async function requireSession(
       "ACCOUNT_BLOCKED",
       session.blockReason || "This account is blocked.",
     );
-  if (!session.emailVerified && session.provider !== "password")
+  if (!session.emailVerified)
     throw new ApiError(
       403,
       "EMAIL_VERIFICATION_REQUIRED",

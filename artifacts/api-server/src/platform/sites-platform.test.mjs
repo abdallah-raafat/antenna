@@ -31,21 +31,30 @@ test("Cloudflare deployment uses Google identity, hashed sessions, and secure co
   assert.match(auth, /HttpOnly; Secure; SameSite=Lax/);
 });
 
-test("Password registration protects owner setup and keeps local email out of verified discovery", () => {
+test("Password registration protects owner setup and requires verified email", () => {
   assert.match(core, /OWNER_SETUP_CODE\?: string/);
   assert.match(platform, /OWNER_SETUP_REQUIRED/);
   assert.match(platform, /secureTokenEquals\(suppliedCode, expectedCode\)/);
   assert.match(platform, /isOwnerRegistration \? 1 : 0/);
-  assert.match(
-    auth,
-    /!session\.emailVerified && session\.provider !== "password"/,
-  );
+  assert.match(auth, /if \(!session\.emailVerified\)/);
+  assert.match(platform, /createVerificationToken\(uid, "verify_email"\)/);
+  assert.match(platform, /EMAIL_DELIVERY_FAILED/);
+  assert.match(platform, /verificationRequired: !isOwnerRegistration/);
   assert.doesNotMatch(
     platform.match(
       /matches\(parts, "auth", "register"\)[\s\S]*?matches\(parts, "auth", "login"\)/,
     )?.[0] ?? "",
     /INSERT INTO email_directory/,
   );
+});
+
+test("Password changes require a single-use email confirmation token", () => {
+  assert.match(schema, /'reset_password'/);
+  assert.match(platform, /"account", "password-change", "request"/);
+  assert.match(platform, /"auth", "password-change", "confirm"/);
+  assert.match(platform, /purpose='reset_password'/);
+  assert.match(platform, /UPDATE login_sessions SET ended_at=/);
+  assert.doesNotMatch(platform, /"account", "set-password"/);
 });
 
 test("Sites database contains the required account and collaboration domains", () => {

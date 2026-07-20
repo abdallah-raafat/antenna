@@ -77,6 +77,11 @@ export const AuthService = {
       "/auth/confirm-verification",
       json("POST", { token }),
     ),
+  confirmPasswordChange: (token: string, password: string) =>
+    request<{ ok: true }>(
+      "/auth/password-change/confirm",
+      json("POST", { token, password }),
+    ),
   logout: () =>
     request<{ ok: true; redirect?: string }>("/auth/logout", json("POST")),
 };
@@ -85,8 +90,8 @@ export const ProfileService = {
   get: () => request<any>("/account"),
   update: (body: unknown) =>
     request<{ ok: true }>("/account/profile", json("PATCH", body)),
-  setPassword: (password: string) =>
-    request<{ ok: true }>("/account/set-password", json("POST", { password })),
+  requestPasswordChange: () =>
+    request<{ ok: true }>("/account/password-change/request", json("POST")),
   requestEmailChange: (newEmail: string, password: string) =>
     request<any>(
       "/account/email-change/request",

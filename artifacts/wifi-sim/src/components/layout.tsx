@@ -14,17 +14,11 @@ import {
   Signal,
   Menu,
   X,
-  Cloud,
-  Users,
-  LifeBuoy,
-  UserCircle,
-  ShieldCheck,
   LogOut,
-  Network,
   Database,
-  BarChart3,
 } from "lucide-react";
 import AnimatedBackground from "./AnimatedBackground";
+import IntroSequence from "./IntroSequence";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "@/auth/AuthProvider";
 
@@ -38,6 +32,16 @@ export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const { session, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showIntro, setShowIntro] = useState(false);
+
+  useEffect(() => {
+    setShowIntro(sessionStorage.getItem("spark_squad_intro_seen") !== "true");
+  }, []);
+
+  const completeIntro = () => {
+    sessionStorage.setItem("spark_squad_intro_seen", "true");
+    setShowIntro(false);
+  };
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -50,26 +54,11 @@ export default function Layout({ children }: LayoutProps) {
       icon: DollarSign,
     },
     { href: "/reports", label: "Reports", icon: FileText },
-    { href: "/workspace", label: "Cloud Workspace", icon: Cloud },
-    { href: "/community", label: "Community", icon: Users },
-    { href: "/support", label: "Support", icon: LifeBuoy },
-    { href: "/sessions", label: "Sessions", icon: Network },
-    { href: "/account", label: "Account", icon: UserCircle },
-    ...(session?.role === "Owner" || session?.role === "Administrator"
-      ? [{ href: "/admin", label: "Admin Control", icon: ShieldCheck }]
-      : []),
-    ...(session?.internalRole === "owner" || session?.internalRole === "admin"
-      ? [
-          {
-            href: "/admin/login-statistics",
-            label: "Login Statistics",
-            icon: BarChart3,
-          },
-        ]
-      : []),
     { href: "/guide", label: "Parameters Guide", icon: Settings2 },
     { href: "/about", label: "About Spark Squad", icon: Info },
   ];
+
+  if (showIntro) return <IntroSequence onComplete={completeIntro} />;
 
   const workflowSteps = [
     {

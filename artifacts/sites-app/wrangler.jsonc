@@ -1,30 +1,28 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "antenna",
-	"main": "vinext/server/fetch-handler",
-	"compatibility_date": "2026-07-19",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
-	"assets": {
-		"directory": "dist/client",
-		"not_found_handling": "none",
-		"binding": "ASSETS"
-	},
-	"observability": {
-		"enabled": true
-	},
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "antenna-db",
-			"database_id": "40f19e45-5cd5-471d-a2cf-2212ba1a2386"
-		}
-	],
-	"kv_namespaces": [
-		{
-			"binding": "FILES",
-			"id": "0637a7dbaa5e4301893afeada36a4f68"
-		}
-	]
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "antenna",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-07-19",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "dist/client",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+  },
+  "observability": {
+    "enabled": true,
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "antenna-db",
+      "database_id": "40f19e45-5cd5-471d-a2cf-2212ba1a2386",
+    },
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "FILES",
+      "id": "0637a7dbaa5e4301893afeada36a4f68",
+    },
+  ],
 }

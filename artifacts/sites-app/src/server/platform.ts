@@ -103,7 +103,7 @@ function idPart(parts: string[], index: number): string {
 
 async function createVerificationToken(
   ownerId: string,
-  purpose: "verify_email" | "change_email",
+  purpose: "verify_email" | "change_email" | "reset_password",
   pendingEmail?: string,
 ): Promise<string> {
   const db = await database();
@@ -132,6 +132,10 @@ async function createVerificationToken(
   return token;
 }
 
+function emailDeliveryEnabled(): boolean {
+  return Boolean(bindings().RESEND_API_KEY && bindings().EMAIL_FROM);
+}
+
 async function sendVerification(
   email: string,
   displayName: string,
@@ -147,6 +151,21 @@ async function sendVerification(
       ? "Confirm your new Spark Squad email"
       : "Verify your Spark Squad account",
     html: `<p>Hello ${displayName.replace(/[<>&"]/g, "")},</p><p><a href="${url}">${change ? "Confirm this email address" : "Verify your email"}</a>. This secure link expires in 30 minutes.</p>`,
+  });
+}
+
+async function sendPasswordChange(
+  email: string,
+  displayName: string,
+  token: string,
+  request: Request,
+): Promise<boolean> {
+  const origin = bindings().PUBLIC_APP_URL ?? new URL(request.url).origin;
+  const url = `${origin}/reset-password?token=${encodeURIComponent(token)}`;
+  return sendEmail({
+    to: email,
+    subject: "Confirm your Spark Squad password change",
+    html: `<p>Hello ${displayName.replace(/[<>&"]/g, "")},</p><p><a href="${url}">Choose a new password</a>. This secure, single-use link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`,
   });
 }
 
@@ -186,6 +205,7 @@ export async function handlePlatform(
         turnstileSiteKey: bindings().TURNSTILE_SITE_KEY ?? null,
         siteAuthEnabled: false,
         nativeAuthEnabled: true,
+        emailDeliveryEnabled: emailDeliveryEnabled(),
         ownerSetupEnabled: Boolean(bindings().OWNER_SETUP_CODE && !ownerExists),
       },
       200,
@@ -209,6 +229,12 @@ export async function handlePlatform(
     const displayName = textValue(body.displayName, "Display name", 2, 80);
     const password = textValue(body.password, "Password", 10, 200);
     const isOwnerRegistration = email === OWNER_ADMIN_EMAIL;
+    if (!isOwnerRegistration && !emailDeliveryEnabled())
+      throw new ApiError(
+        503,
+        "EMAIL_NOT_CONFIGURED",
+        "Email account creation is temporarily unavailable because confirmation delivery is not configured.",
+      );
     if (isOwnerRegistration) {
       const expectedCode = bindings().OWNER_SETUP_CODE;
       const suppliedCode =
@@ -266,12 +292,29 @@ export async function handlePlatform(
         timestamp,
       ],
     );
+    if (!isOwnerRegistration) {
+      const token = await createVerificationToken(uid, "verify_email");
+      const delivered = await sendVerification(
+        email,
+        displayName,
+        token,
+        request,
+      );
+      if (!delivered) {
+        await run(db, "DELETE FROM users WHERE uid=?", [uid]);
+        throw new ApiError(
+          503,
+          "EMAIL_DELIVERY_FAILED",
+          "The confirmation email could not be delivered, so the account was not created.",
+        );
+      }
+    }
     await startNativeSession(request, uid, "password", headers);
     await audit(request, uid, "account_registered", "user", uid);
     return response(
       {
         ok: true,
-        verificationRequired: false,
+        verificationRequired: !isOwnerRegistration,
         localAccount: true,
       },
       201,
@@ -599,6 +642,52 @@ export async function handlePlatform(
     return response({ ok: true }, 200, headers);
   }
 
+  if (
+    method === "POST" &&
+    matches(parts, "auth", "password-change", "confirm")
+  ) {
+    await rateLimit(request, "password-change-confirm", 10, 15 * 60_000);
+    const body = await bodyJson(request);
+    const token = textValue(body.token, "Confirmation token", 20, 200);
+    const password = textValue(body.password, "Password", 10, 200);
+    const record = await first<{ id: string; owner_id: string }>(
+      db,
+      "SELECT id,owner_id FROM auth_tokens WHERE token_hash=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>?",
+      [await hashToken(token), now()],
+    );
+    if (!record)
+      throw new ApiError(
+        400,
+        "TOKEN_INVALID",
+        "This password link is invalid or expired.",
+      );
+    const timestamp = now();
+    await db.batch([
+      db
+        .prepare("UPDATE auth_tokens SET consumed_at=? WHERE id=?")
+        .bind(timestamp, record.id),
+      db
+        .prepare(
+          "UPDATE users SET password_hash=?,provider_ids=CASE WHEN instr(provider_ids,'password')=0 THEN '[\"password\"]' ELSE provider_ids END,updated_at=? WHERE uid=?",
+        )
+        .bind(await hashPassword(password), timestamp, record.owner_id),
+      db
+        .prepare(
+          "UPDATE login_sessions SET ended_at=? WHERE owner_id=? AND ended_at IS NULL",
+        )
+        .bind(timestamp, record.owner_id),
+    ]);
+    clearSessionCookie(headers);
+    await audit(
+      request,
+      record.owner_id,
+      "password_changed",
+      "user",
+      record.owner_id,
+    );
+    return response({ ok: true }, 200, headers);
+  }
+
   if (method === "POST" && matches(parts, "auth", "logout")) {
     const session = await resolveSession(request, headers);
     if (session) await endSession(session);
@@ -706,16 +795,44 @@ export async function handlePlatform(
     return response({ ok: true }, 200, headers);
   }
 
-  if (method === "POST" && matches(parts, "account", "set-password")) {
-    await rateLimit(request, "set-password", 5, 15 * 60_000, session.uid);
-    const body = await bodyJson(request);
-    const password = textValue(body.password, "Password", 10, 200);
-    await run(
-      db,
-      "UPDATE users SET password_hash=?,provider_ids=CASE WHEN instr(provider_ids,'password')=0 THEN '[\"password\"]' ELSE provider_ids END,updated_at=? WHERE uid=?",
-      [await hashPassword(password), now(), session.uid],
+  if (
+    method === "POST" &&
+    matches(parts, "account", "password-change", "request")
+  ) {
+    await rateLimit(
+      request,
+      "password-change-request",
+      4,
+      30 * 60_000,
+      session.uid,
     );
-    await audit(request, session.uid, "password_set", "user", session.uid);
+    if (!emailDeliveryEnabled())
+      throw new ApiError(
+        503,
+        "EMAIL_NOT_CONFIGURED",
+        "Password changes require the email-delivery integration.",
+      );
+    const token = await createVerificationToken(session.uid, "reset_password");
+    if (
+      !(await sendPasswordChange(
+        session.email,
+        session.displayName,
+        token,
+        request,
+      ))
+    )
+      throw new ApiError(
+        503,
+        "EMAIL_DELIVERY_FAILED",
+        "The confirmation email could not be delivered.",
+      );
+    await audit(
+      request,
+      session.uid,
+      "password_change_requested",
+      "user",
+      session.uid,
+    );
     return response({ ok: true }, 200, headers);
   }
 
@@ -1866,16 +1983,16 @@ export async function handlePlatform(
         "OWNER_DERIVED",
         "Owner access is derived and cannot be assigned.",
       );
-    const target = await first<{ email_verified: number }>(
+    const target = await first<{ uid: string }>(
       db,
-      "SELECT email_verified FROM users WHERE normalized_email=? AND deleted_at IS NULL",
+      "SELECT uid FROM users WHERE normalized_email=? AND deleted_at IS NULL",
       [email],
     );
-    if (!target?.email_verified)
+    if (!target)
       throw new ApiError(
         404,
-        "VERIFIED_USER_REQUIRED",
-        "A verified user account must exist before administrator access is granted.",
+        "ACCOUNT_REQUIRED",
+        "An account with this email must exist before administrator access is granted.",
       );
     const role =
       body.role === "restricted_admin" ? "restricted_admin" : "admin";
