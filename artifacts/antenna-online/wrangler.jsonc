@@ -1,0 +1,17 @@
+{
+  "$schema": "../sites-app/node_modules/wrangler/config-schema.json",
+  "name": "antenna-online",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "services": [
+    {
+      "binding": "ORIGIN",
+      "service": "antenna"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}
