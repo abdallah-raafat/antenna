@@ -180,11 +180,29 @@ export async function generatePlannerReport(
         },
       ],
       temperature: 0.2,
-      max_tokens: 1800,
+      max_completion_tokens: 2200,
+      reasoning_effort: "low",
     });
     const report = result.choices[0]?.message.content?.trim();
-    if (report && report.length >= 300)
-      return { report, generatedBy: "@cf/zai-org/glm-4.7-flash", facts };
+    if (report && report.length >= 100) {
+      const complete = [
+        "executive",
+        "budget",
+        "recommend",
+        "limitation",
+      ].every((heading) => report.toLowerCase().includes(heading));
+      return {
+        report:
+          complete && report.length >= 900
+            ? report
+            : `# AI Executive Analysis\n\n${report}\n\n---\n\n${fallback}`,
+        generatedBy:
+          complete && report.length >= 900
+            ? "@cf/zai-org/glm-4.7-flash"
+            : "@cf/zai-org/glm-4.7-flash + validated engineering analysis",
+        facts,
+      };
+    }
   } catch (error) {
     console.error(
       JSON.stringify({
