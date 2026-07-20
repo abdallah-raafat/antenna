@@ -22,6 +22,7 @@ import AnimatedBackground from "./AnimatedBackground";
 import IntroSequence from "./IntroSequence";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "@/auth/AuthProvider";
+import ThemeToggle from "./ThemeToggle";
 
 const logoUrl = "/spark-squad-logo.jpeg";
 
@@ -164,46 +165,50 @@ export default function Layout({ children }: LayoutProps) {
           </div>
         </Link>
 
-        <div className="hidden md:flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-2 px-3 py-1 rounded bg-secondary text-secondary-foreground border border-border">
-            <Signal size={12} className="text-primary" />
-            <span>FDFD Engine</span>
-            <span className="text-[10px] bg-green-500/20 text-green-400 px-1.5 py-0.5 rounded ml-2">
-              ONLINE
-            </span>
-          </div>
-          <div className="flex items-center gap-2 px-3 py-1 rounded bg-secondary text-secondary-foreground border border-border">
-            <Activity size={12} className="text-accent" />
-            <span>Stage:</span>
-            <span className="text-[10px] text-accent uppercase font-bold">
-              {stageName}
-            </span>
-          </div>
-          {session?.authenticated && (
-            <div className="flex items-center gap-2 rounded border border-border bg-secondary px-3 py-1">
-              <span className="max-w-32 truncate">
-                {session.user?.displayName}
+        <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-4 text-xs font-mono">
+            <div className="flex items-center gap-2 px-3 py-1 rounded bg-secondary text-secondary-foreground border border-border">
+              <Signal size={12} className="text-primary" />
+              <span>FDFD Engine</span>
+              <span className="text-[10px] bg-green-500/20 text-green-600 dark:text-green-400 px-1.5 py-0.5 rounded ml-2">
+                ONLINE
               </span>
-              <button
-                title="Sign out"
-                onClick={() => void logout()}
-                className="text-muted-foreground hover:text-white"
-              >
-                <LogOut size={13} />
-              </button>
             </div>
-          )}
-        </div>
+            <div className="flex items-center gap-2 px-3 py-1 rounded bg-secondary text-secondary-foreground border border-border">
+              <Activity size={12} className="text-accent" />
+              <span>Stage:</span>
+              <span className="text-[10px] text-accent uppercase font-bold">
+                {stageName}
+              </span>
+            </div>
+            {session?.authenticated && (
+              <div className="flex items-center gap-2 rounded border border-border bg-secondary px-3 py-1">
+                <span className="max-w-32 truncate">
+                  {session.user?.displayName}
+                </span>
+                <button
+                  title="Sign out"
+                  onClick={() => void logout()}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <LogOut size={13} />
+                </button>
+              </div>
+            )}
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((open) => !open)}
-          className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded border border-border bg-secondary text-slate-200 transition-colors hover:border-primary/40 hover:text-primary"
-          aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
-          aria-expanded={mobileMenuOpen}
-        >
-          {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
-        </button>
+          <ThemeToggle />
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="md:hidden inline-flex h-9 w-9 items-center justify-center rounded border border-border bg-secondary text-secondary-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
       </header>
 
       <AnimatePresence>

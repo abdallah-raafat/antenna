@@ -4,6 +4,7 @@ import AnimatedBackground from "@/components/AnimatedBackground";
 import { AuthService, PublicService } from "@/services/platform";
 import { useAuth } from "@/auth/AuthProvider";
 import { ErrorText, button, field } from "./shared";
+import ThemeToggle from "@/components/ThemeToggle";
 
 declare global {
   interface Window {
@@ -14,7 +15,6 @@ declare global {
 const logoUrl = "/spark-squad-logo.jpeg";
 const GOOGLE_AUTH_ORIGIN = "https://antenna.abdallahrafat73.workers.dev";
 const LIVE_APP_ORIGIN = "https://antenna-online.abdallahrafat73.workers.dev";
-const GOOGLE_MESSAGE_TYPE = "spark-squad-google-credential";
 
 function loadGoogleScript() {
   if (
@@ -38,6 +38,9 @@ export default function AuthPage() {
     window.location.pathname === "/google-bridge" &&
     new URLSearchParams(window.location.search).get("target") ===
       LIVE_APP_ORIGIN;
+  const isGoogleComplete =
+    browserOrigin === LIVE_APP_ORIGIN &&
+    window.location.pathname === "/google-complete";
   const { refresh } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ email: "", password: "" });
@@ -52,8 +55,7 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [bridgeComplete, setBridgeComplete] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
-  const googleMessageHandledRef = useRef(false);
-  const googlePopupRef = useRef<Window | null>(null);
+  const googleCredentialHandledRef = useRef(false);
 
   const finishGoogleSignIn = useCallback(
     async (credential: string) => {
@@ -83,27 +85,25 @@ export default function AuthPage() {
   }, [isLiveApp]);
 
   useEffect(() => {
-    if (!isLiveApp) return;
-    const receiveCredential = (event: MessageEvent) => {
-      if (event.origin !== GOOGLE_AUTH_ORIGIN) return;
-      if (event.source !== googlePopupRef.current) return;
-      const message = event.data as
-        { type?: unknown; credential?: unknown } | undefined;
-      if (
-        message?.type !== GOOGLE_MESSAGE_TYPE ||
-        typeof message.credential !== "string" ||
-        message.credential.length < 100 ||
-        googleMessageHandledRef.current
-      )
+    if (!isGoogleComplete || googleCredentialHandledRef.current) return;
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const credential = hash.get("credential");
+    window.history.replaceState(null, "", "/google-complete");
+    if (!credential || credential.length < 100) {
+      setError(
+        new Error("Google did not return a valid sign-in. Please try again."),
+      );
+      return;
+    }
+    googleCredentialHandledRef.current = true;
+    void finishGoogleSignIn(credential).then((succeeded) => {
+      if (succeeded) {
+        window.location.replace("/");
         return;
-      googleMessageHandledRef.current = true;
-      void finishGoogleSignIn(message.credential).then((succeeded) => {
-        if (!succeeded) googleMessageHandledRef.current = false;
-      });
-    };
-    window.addEventListener("message", receiveCredential);
-    return () => window.removeEventListener("message", receiveCredential);
-  }, [finishGoogleSignIn, isLiveApp]);
+      }
+      googleCredentialHandledRef.current = false;
+    });
+  }, [finishGoogleSignIn, isGoogleComplete]);
 
   useEffect(() => {
     if (!config?.googleClientId || isLiveApp) return;
@@ -118,20 +118,10 @@ export default function AuthPage() {
         cancel_on_tap_outside: true,
         callback: async ({ credential }: { credential: string }) => {
           if (isGoogleBridge) {
-            if (!window.opener) {
-              setError(
-                new Error(
-                  "The antenna sign-in window was closed. Return to the app and try again.",
-                ),
-              );
-              return;
-            }
-            window.opener.postMessage(
-              { type: GOOGLE_MESSAGE_TYPE, credential },
-              LIVE_APP_ORIGIN,
-            );
             setBridgeComplete(true);
-            window.setTimeout(() => window.close(), 300);
+            window.location.replace(
+              `${LIVE_APP_ORIGIN}/google-complete#credential=${encodeURIComponent(credential)}`,
+            );
             return;
           }
           await finishGoogleSignIn(credential);
@@ -139,7 +129,7 @@ export default function AuthPage() {
       });
       window.google.accounts.id.renderButton(googleRef.current, {
         type: "standard",
-        theme: "filled_black",
+        theme: "outline",
         size: "large",
         shape: "rectangular",
         text: mode === "register" ? "signup_with" : "signin_with",
@@ -158,23 +148,8 @@ export default function AuthPage() {
   const openGoogleBridge = () => {
     setError(undefined);
     const bridgeUrl = `${GOOGLE_AUTH_ORIGIN}/google-bridge?target=${encodeURIComponent(LIVE_APP_ORIGIN)}`;
-    const width = 500;
-    const height = 680;
-    const left = Math.max(0, window.screenX + (window.outerWidth - width) / 2);
-    const top = Math.max(0, window.screenY + (window.outerHeight - height) / 2);
-    const popup = window.open(
-      bridgeUrl,
-      "spark-squad-google-sign-in",
-      `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
-    );
-    if (!popup) {
-      setError(
-        new Error("Allow pop-ups for this site, then select Google again."),
-      );
-      return;
-    }
-    googlePopupRef.current = popup;
-    popup.focus();
+    setBusy(true);
+    window.location.assign(bridgeUrl);
   };
 
   const login = async (event: React.FormEvent) => {
@@ -217,6 +192,9 @@ export default function AuthPage() {
     return (
       <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4 py-10">
         <AnimatedBackground />
+        <div className="fixed right-4 top-4 z-20">
+          <ThemeToggle />
+        </div>
         <section className="relative z-10 w-full max-w-sm rounded-2xl border border-primary/20 bg-card/90 p-7 text-center shadow-2xl backdrop-blur-xl">
           <img
             src={logoUrl}
@@ -232,7 +210,7 @@ export default function AuthPage() {
           </p>
           {bridgeComplete ? (
             <p className="mt-6 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-300">
-              Sign-in complete. This window will close automatically.
+              Google verified your account. Returning to the simulator...
             </p>
           ) : config?.googleClientId ? (
             <div className={busy ? "pointer-events-none opacity-60" : ""}>
@@ -252,9 +230,46 @@ export default function AuthPage() {
     );
   }
 
+  if (isGoogleComplete) {
+    return (
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4 py-10">
+        <AnimatedBackground />
+        <section className="relative z-10 w-full max-w-sm rounded-2xl border border-primary/20 bg-card/90 p-7 text-center shadow-2xl backdrop-blur-xl">
+          <img
+            src={logoUrl}
+            alt="Spark Squad"
+            className="mx-auto h-16 w-16 rounded-xl border border-border object-cover shadow-lg"
+          />
+          <h1 className="mt-5 text-xl font-bold text-foreground">
+            Finishing Google sign-in
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Your verified Google account is being connected securely.
+          </p>
+          {!error && (
+            <div className="mx-auto mt-6 h-8 w-8 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
+          )}
+          <ErrorText error={error} />
+          {Boolean(error) && (
+            <button
+              type="button"
+              className={`${button} mt-4 w-full`}
+              onClick={openGoogleBridge}
+            >
+              Try Google again
+            </button>
+          )}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="relative flex min-h-[100dvh] items-center justify-center overflow-x-hidden px-4 py-10">
       <AnimatedBackground />
+      <div className="fixed right-4 top-4 z-20">
+        <ThemeToggle />
+      </div>
       <motion.section
         initial={{ opacity: 0, y: 18, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}

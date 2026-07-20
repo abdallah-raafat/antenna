@@ -2,7 +2,7 @@ export default function BootScreen({ id }: { id?: string }) {
   return (
     <main
       id={id}
-      className="fixed inset-0 z-[100] grid min-h-[100dvh] place-items-center overflow-hidden bg-[#080b12] text-white"
+      className="fixed inset-0 z-[100] grid min-h-[100dvh] place-items-center overflow-hidden bg-background text-foreground"
       style={{
         position: "fixed",
         inset: 0,
@@ -11,8 +11,8 @@ export default function BootScreen({ id }: { id?: string }) {
         minHeight: "100dvh",
         placeItems: "center",
         overflow: "hidden",
-        background: "#080b12",
-        color: "white",
+        background: "hsl(var(--background))",
+        color: "hsl(var(--foreground))",
         fontFamily: "Arial, sans-serif",
       }}
       role="status"
@@ -105,7 +105,7 @@ export default function BootScreen({ id }: { id?: string }) {
             marginTop: 28,
             overflow: "hidden",
             borderRadius: 999,
-            background: "rgba(255,255,255,0.1)",
+            background: "hsl(var(--muted))",
           }}
         >
           <div
@@ -121,7 +121,11 @@ export default function BootScreen({ id }: { id?: string }) {
         </div>
         <p
           className="mt-3 text-xs text-slate-400"
-          style={{ margin: "12px 0 0", color: "#94a3b8", fontSize: 12 }}
+          style={{
+            margin: "12px 0 0",
+            color: "hsl(var(--muted-foreground))",
+            fontSize: 12,
+          }}
         >
           Opening your workspace…
         </p>
