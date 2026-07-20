@@ -1,5 +1,11 @@
 import ClientShell from "../../src/ClientShell";
+import BootScreen from "../../../wifi-sim/src/components/BootScreen";
 
 export default function Page() {
-  return <ClientShell />;
+  return (
+    <>
+      <BootScreen id="spark-server-boot" />
+      <ClientShell />
+    </>
+  );
 }

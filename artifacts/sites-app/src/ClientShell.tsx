@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import BootScreen from "@/components/BootScreen";
 
 if (typeof window !== "undefined") {
   window.__SPARK_SITES_RUNTIME__ = true;
@@ -19,12 +20,7 @@ if (typeof window !== "undefined") {
 
 const AntennaApp = dynamic(() => import("@/App"), {
   ssr: false,
-  loading: () => (
-    <main
-      className="min-h-[100dvh] bg-background"
-      aria-label="Opening application"
-    />
-  ),
+  loading: () => <BootScreen />,
 });
 
 export default function ClientShell() {

@@ -6,6 +6,7 @@ import { AuthService, ProfileService } from "@/services/platform";
 import VerifyPage from "@/pages/platform/verify";
 import ResetPasswordPage from "@/pages/platform/reset-password";
 import AnimatedBackground from "@/components/AnimatedBackground";
+import BootScreen from "@/components/BootScreen";
 import { ErrorText, button, field } from "@/pages/platform/shared";
 
 function InitialPasswordSetup() {
@@ -89,13 +90,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (path === "/verify") return <VerifyPage />;
   if (path === "/reset-password") return <ResetPasswordPage />;
   if (path === "/privacy" || path === "/terms") return <>{children}</>;
-  if (loading)
-    return (
-      <div
-        className="min-h-[100dvh] bg-background"
-        aria-label="Opening application"
-      />
-    );
+  if (loading) return <BootScreen />;
   if (!session?.authenticated) return <AuthPage />;
   if (session.blocked)
     return (
