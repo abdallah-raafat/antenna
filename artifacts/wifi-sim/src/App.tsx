@@ -14,7 +14,6 @@ const Home = lazy(() => import("@/pages/home"));
 const Guide = lazy(() => import("@/pages/guide"));
 const About = lazy(() => import("@/pages/about"));
 const Reports = lazy(() => import("@/pages/reports"));
-const SimulatorWorkflow = lazy(() => import("@/pages/simulator/workflow"));
 const Stage0 = lazy(() => import("@/pages/simulator/stage0"));
 const Stage1 = lazy(() => import("@/pages/simulator/stage1"));
 const Stage2 = lazy(() => import("@/pages/simulator/stage2"));
@@ -72,7 +71,7 @@ function Router() {
           />
           <Route path="/privacy" component={PrivacyPage} />
           <Route path="/terms" component={TermsPage} />
-          <Route path="/simulator/start" component={SimulatorWorkflow} />
+          <Route path="/simulator/start" component={Stage1} />
           <Route path="/simulator/stage-0" component={Stage0} />
           <Route path="/simulator" component={Stage1} />
           <Route path="/simulator/stage-1" component={Stage1} />

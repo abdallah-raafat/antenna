@@ -661,7 +661,7 @@ body{min-height:100dvh}
           <label class="field"><span>Project / report name</span><input id="report-project-name" type="text" maxlength="80" value="Spark Squad antenna plan"></label>
           <button class="btn" id="generate-ai-report" type="button" style="width:100%;margin-top:9px;padding:9px">Generate full AI report</button>
           <div class="ai-actions">
-            <button class="small-btn" id="download-ai-report" type="button" disabled>Download Markdown</button>
+                <button class="small-btn" id="download-ai-report" type="button" disabled>Download PDF</button>
             <button class="small-btn" id="copy-ai-report" type="button" disabled>Copy report</button>
           </div>
           <div class="report-source" id="report-source">The engineering fallback remains available if the AI service is temporarily unavailable.</div>
@@ -1377,9 +1377,48 @@ async function dbModels(mode,value){
     tx.oncomplete=()=>db.close();
   });
 }
+const STAGE_HANDOFF_IDS={heatmap:-1,nodes:-2,budget:-3};
+let stageHandoffTimer=0,lastStageHandoffAt=0;
+function currentProjectSnapshot(name,id){
+  const project={
+    id,name,updatedAt:Date.now(),imageBlob:EX.planBlob||null,
+    planMask:EX.planMask?new Uint8Array(EX.planMask):null,semanticMask:EX.planMask?new Uint8Array(EX.semanticMask||EX.planMask.length):null,
+    userAddMask:EX.planMask?new Uint8Array(EX.userAddMask||EX.planMask.length):null,userEraseMask:EX.planMask?new Uint8Array(EX.userEraseMask||EX.planMask.length):null,
+    planMaskW:EX.planMaskW,planMaskH:EX.planMaskH,mapW:EX.mapW,mapH:EX.mapH,cols:EX.cols,
+    scene:EX.scene,obstacles:EX.obstacles.map(o=>({...o})),
+    nodes:EX.nodes.map(({_field,_cacheKey,...n})=>({...n})),srf:EX.srf,scf:EX.scf,
+    exp:EX.exp,wall:EX.wall,blur:EX.blur,nodeThreshold:EX.nodeThreshold,model:EX.model,
+    frequencyGHz:EX.frequencyGHz,mainTx:EX.mainTx,mainGain:EX.mainGain,ituN:EX.ituN,planMaterial:EX.planMaterial,currency:EX.currency,
+    mapScale:EX.mapScale,colorMode:EX.colorMode,colorMin:EX.colorMin,colorMax:EX.colorMax,
+    waves:EX.waves,waveSpeed:EX.waveSpeed,waveOpacity:EX.waveOpacity,
+    mainCableLoss:EX.mainCableLoss,mainSystemLoss:EX.mainSystemLoss,receiverGain:EX.receiverGain,
+    mainRatedWatts:EX.mainRatedWatts,mainDutyCycle:EX.mainDutyCycle,mainPrice:EX.mainPrice,
+    mainPattern:EX.mainPattern,mainAzimuth:EX.mainAzimuth,mainBeamwidth:EX.mainBeamwidth,
+    mainBackLoss:EX.mainBackLoss,mainProfileId:EX.mainProfileId,
+    rayAccuracy:EX.rayAccuracy,architecture:EX.architecture,arrayElements:EX.arrayElements,arraySpacing:EX.arraySpacing,
+    sweepStart:EX.sweepStart,sweepEnd:EX.sweepEnd,sweepStep:EX.sweepStep,elementTx:EX.elementTx,
+    autoNodeSpacing:EX.autoNodeSpacing,autoNodeMax:EX.autoNodeMax,
+    economics:{energyPrice:document.getElementById("energy-price").value,hoursDay:document.getElementById("hours-day").value,
+      years:document.getElementById("project-years").value,installCost:document.getElementById("install-cost").value},
+    sensitivity:document.getElementById("ai-sensitivity").value,wallThickness:document.getElementById("wall-thickness").value,
+    planType:document.getElementById("plan-type").value
+  };
+  if(project.id===undefined)delete project.id;
+  return project;
+}
+async function persistStageHandoff(){
+  lastStageHandoffAt=Date.now();
+  await dbModels("put",currentProjectSnapshot("Current simulation",STAGE_HANDOFF_IDS[APP_SECTION]));
+}
+function scheduleStageHandoff(){
+  clearTimeout(stageHandoffTimer);
+  if(Date.now()-lastStageHandoffAt>900){persistStageHandoff().catch(()=>{});return;}
+  stageHandoffTimer=setTimeout(()=>persistStageHandoff().catch(()=>{}),900);
+}
 async function refreshSavedModels(selectId){
   try{
-    const models=await dbModels("list"),select=document.getElementById("saved-models");
+    const reserved=new Set(Object.values(STAGE_HANDOFF_IDS));
+    const models=(await dbModels("list")).filter(model=>!reserved.has(model.id)),select=document.getElementById("saved-models");
     select.replaceChildren();
     if(!models.length){select.add(new Option("No saved designs",""));document.getElementById("load-model").disabled=true;document.getElementById("delete-model").disabled=true;renderBenchDesigns([]);return;}
     models.sort((a,b)=>b.updatedAt-a.updatedAt).forEach(m=>select.add(new Option(`${m.name} · ${new Date(m.updatedAt).toLocaleDateString()}`,m.id)));
@@ -1421,10 +1460,15 @@ async function saveCurrentModel(){
 async function loadSavedModel(){
   const id=parseInt(document.getElementById("saved-models").value,10);if(!Number.isFinite(id))return;
   const p=await dbModels("get",id);if(!p)return;
+  await applySavedProject(p);
+}
+async function applySavedProject(p){
   if(p.imageBlob){
     await preparePlanBlob(p.imageBlob,p.name);
-    EX.planMaskW=p.planMaskW;EX.planMaskH=p.planMaskH;EX.planMask=new Uint8Array(p.planMask);
-    EX.semanticMask=new Uint8Array(p.semanticMask);EX.userAddMask=new Uint8Array(p.userAddMask);EX.userEraseMask=new Uint8Array(p.userEraseMask);
+    EX.planMaskW=p.planMaskW;EX.planMaskH=p.planMaskH;EX.planMask=p.planMask?new Uint8Array(p.planMask):null;
+    EX.semanticMask=p.semanticMask?new Uint8Array(p.semanticMask):new Uint8Array(EX.planMask?.length||0);
+    EX.userAddMask=p.userAddMask?new Uint8Array(p.userAddMask):new Uint8Array(EX.planMask?.length||0);
+    EX.userEraseMask=p.userEraseMask?new Uint8Array(p.userEraseMask):new Uint8Array(EX.planMask?.length||0);
   }else{
     clearImportedPlan();EX.planMaskW=EX.planMaskH=0;
   }
@@ -1484,6 +1528,19 @@ async function loadSavedModel(){
   EX.planRevision++;if(EX.planMask)renderPlanMask();syncObstacleEditor();syncNodeUI();updateMapWorkspace();
   updateMainAntennaSummary();updateEquations();updateEconomics();exCompute();
   setAIStatus(`Loaded “${p.name}” from Edge storage.`,"ok");
+}
+async function loadStageHandoff(){
+  try{
+    const ids=APP_SECTION==="heatmap"?[STAGE_HANDOFF_IDS.heatmap]:APP_SECTION==="nodes"?
+      [STAGE_HANDOFF_IDS.heatmap,STAGE_HANDOFF_IDS.nodes]:[STAGE_HANDOFF_IDS.nodes,STAGE_HANDOFF_IDS.budget];
+    const candidates=(await Promise.all(ids.map(id=>dbModels("get",id)))).filter(Boolean);
+    const project=candidates.sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+    if(!project)return false;
+    await applySavedProject(project);
+    if(APP_SECTION==="nodes")setAIStatus("Analyzed Heatmap design linked. Place or optimize nodes on this exact map.","ok");
+    else if(APP_SECTION==="budget")setAIStatus("Optimized node design linked. Review device costs and create the AI report.","ok");
+    return true;
+  }catch(_){return false;}
 }
 
 function selectedNode(){return EX.nodes.find(n=>n.id===EX.selectedNodeId)||null;}
@@ -1872,8 +1929,40 @@ async function generateAIReport(){
   finally{button.disabled=false;button.textContent="Regenerate full AI report";}
 }
 function downloadAIReport(){
-  if(!currentAIReport)return;const blob=new Blob([currentAIReport],{type:"text/markdown;charset=utf-8"}),a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);a.download=`spark-squad-network-report-${new Date().toISOString().slice(0,10)}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  if(!currentAIReport)return;
+  const clean=currentAIReport.normalize("NFKD").replace(/[^\x20-\x7E\n]/g,char=>({"–":"-","—":"-","•":"*","×":"x","λ":"lambda","°":" deg"}[char]||""));
+  const logicalLines=[];
+  clean.split(/\r?\n/).forEach(raw=>{
+    const line=raw.replace(/^#{1,6}\s*/,"").replace(/\*\*/g,"").replace(/`/g,"").trimEnd();
+    if(!line){logicalLines.push("");return;}
+    let rest=line;
+    while(rest.length>88){let cut=rest.lastIndexOf(" ",88);if(cut<35)cut=88;logicalLines.push(rest.slice(0,cut));rest=rest.slice(cut).trimStart();}
+    logicalLines.push(rest);
+  });
+  const pages=[];for(let i=0;i<logicalLines.length;i+=50)pages.push(logicalLines.slice(i,i+50));
+  if(!pages.length)pages.push(["Spark Squad AI engineering report"]);
+  const escape=text=>text.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");
+  const objects=[];
+  objects[1]="<< /Type /Catalog /Pages 2 0 R >>";
+  objects[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  const kids=[];
+  pages.forEach((lines,index)=>{
+    const pageId=4+index*2,contentId=pageId+1;kids.push(`${pageId} 0 R`);
+    const title=index===0?"Spark Squad - AI Network Engineering Report":`Spark Squad AI Report - page ${index+1}`;
+    const commands=["BT /F1 15 Tf 48 754 Td",`(${escape(title)}) Tj`,"0 -24 Td /F1 9 Tf 12 TL"];
+    lines.forEach(line=>commands.push(`(${escape(line)}) Tj T*`));commands.push("ET");
+    const stream=commands.join("\n");
+    objects[pageId]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`;
+    objects[contentId]=`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+  });
+  objects[2]=`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages.length} >>`;
+  let pdf="%PDF-1.4\n%SparkSquad\n",offsets=[0];
+  for(let id=1;id<objects.length;id++){offsets[id]=pdf.length;pdf+=`${id} 0 obj\n${objects[id]}\nendobj\n`;}
+  const xref=pdf.length;pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for(let id=1;id<objects.length;id++)pdf+=`${String(offsets[id]).padStart(10,"0")} 00000 n \n`;
+  pdf+=`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const blob=new Blob([pdf],{type:"application/pdf"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=`spark-squad-ai-network-report-${new Date().toISOString().slice(0,10)}.pdf`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function updateEquations(){
   const box=document.getElementById("active-equations"),name=document.getElementById("equation-model-name"),standard=document.getElementById("equation-standard");
@@ -2046,8 +2135,8 @@ function organizeWorkspace(){
   ];
   const allowed={
     heatmap:["map-antenna","obstacles","import","display","designs","math"],
-    nodes:["map-antenna","obstacles","import","nodes","display","designs","library","math"],
-    budget:["nodes","display","designs","economics","report","library","math"]
+    nodes:["nodes","display","library","math"],
+    budget:["display","economics","report"]
   }[APP_SECTION];
   const tools=allTools.filter(([panel])=>allowed.includes(panel));
   tools.forEach(([panel,label,cls])=>{const b=document.createElement("button");b.type="button";b.dataset.openPanel=panel;b.className=cls;b.textContent=label;toolbar.append(b);});
@@ -2374,6 +2463,7 @@ function exCompute(){
   document.getElementById("statustxt").textContent=`${EX.model} model · ${cols}×${rows} · ${primaryResult.multipathEdges||0} reflection samples · ${ms.toFixed(0)} ms`;
   updateMainAntennaSummary();
   updateSimulationDiagnostics(rows,cols,ms,dbm);
+  scheduleStageHandoff();
 }
 var exPending=false;
 function exScheduleCompute(){if(exPending)return;exPending=true;requestAnimationFrame(()=>{exPending=false;exCompute();});}
@@ -2651,6 +2741,16 @@ function bindExplore(){
     if(!EX.last)return;ev.preventDefault();overlay.setPointerCapture(ev.pointerId);
     const {mx,my,rect}=pointerMeters(ev),sel=selectedObstacle();
     if(EX.toolMode==="node-place"){addNode(mx,my);return;}
+    const nodeHit=[...EX.nodes].reverse().find(n=>{
+      const px=n.x/EX.mapW*rect.width+rect.left,py=n.y/EX.mapH*rect.height+rect.top;
+      return Math.hypot(ev.clientX-px,ev.clientY-py)<=14;
+    });
+    if(APP_SECTION==="nodes"&&nodeHit){
+      EX.selectedNodeId=nodeHit.id;EX.selectedObstacleId=null;
+      dragState={mode:"node",id:nodeHit.id,dx:mx-nodeHit.x,dy:my-nodeHit.y};
+      syncNodeUI();syncObstacleEditor();drawOverlay(EX.last.rows,EX.last.cols,EX.last.src,EX.last.map);return;
+    }
+    if(APP_SECTION!=="heatmap")return;
     if(Math.hypot(ev.clientX-rect.right,ev.clientY-rect.bottom)<=22){
       dragState={mode:"map-resize",clientX:ev.clientX,clientY:ev.clientY,mapW:EX.mapW,mapH:EX.mapH,
         obstacles:EX.obstacles.map(o=>({...o})),nodes:EX.nodes.map(n=>({id:n.id,x:n.x,y:n.y}))};return;
@@ -2658,15 +2758,6 @@ function bindExplore(){
     const antennaX=rect.left+EX.scf*rect.width,antennaY=rect.top+EX.srf*rect.height;
     if(Math.hypot(ev.clientX-antennaX,ev.clientY-antennaY)<=18){
       dragState={mode:"antenna"};return;
-    }
-    const nodeHit=[...EX.nodes].reverse().find(n=>{
-      const px=n.x/EX.mapW*rect.width+rect.left,py=n.y/EX.mapH*rect.height+rect.top;
-      return Math.hypot(ev.clientX-px,ev.clientY-py)<=14;
-    });
-    if(nodeHit){
-      EX.selectedNodeId=nodeHit.id;EX.selectedObstacleId=null;
-      dragState={mode:"node",id:nodeHit.id,dx:mx-nodeHit.x,dy:my-nodeHit.y};
-      syncNodeUI();syncObstacleEditor();drawOverlay(EX.last.rows,EX.last.cols,EX.last.src,EX.last.map);return;
     }
     if(sel){
       const handles=[
@@ -2798,7 +2889,10 @@ document.getElementById("run-verify").addEventListener("click",runVerify);
 bindExplore();
 organizeWorkspace();
 // initial paint (wait a tick so the canvas has its layout size)
-requestAnimationFrame(()=>requestAnimationFrame(exCompute));
+(async()=>{
+  const linked=await loadStageHandoff();
+  if(!linked)requestAnimationFrame(()=>requestAnimationFrame(exCompute));
+})();
 requestAnimationFrame(animateWaves);
 </script>
 </body>

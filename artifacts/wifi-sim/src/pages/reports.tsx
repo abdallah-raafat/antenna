@@ -89,7 +89,7 @@ export default function Reports() {
           <p className="text-slate-400 max-w-md text-sm font-light mb-6">
             You haven't run any FDFD simulations in this session. Start a new simulation to generate reports.
           </p>
-          <Link href="/simulator/start">
+            <Link href="/simulator">
             <Button className="bg-primary text-white hover:bg-primary/90 rounded uppercase tracking-widest text-xs font-bold h-10 glow-primary transition-all hover:scale-[1.04] active:scale-[0.97]">
               Start Simulation
             </Button>
