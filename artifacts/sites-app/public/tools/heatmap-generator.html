@@ -1258,6 +1258,10 @@ async function analyzePlanWithAI(){
     if(!planSegmenter){
       const hf=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1");
       hf.env.allowLocalModels=false;
+      hf.env.allowRemoteModels=true;
+      hf.env.remoteHost=`${window.location.origin}/api/model-files/`;
+      hf.env.remotePathTemplate="{model}/resolve/{revision}/{file}";
+      hf.env.useBrowserCache=true;
       planSegmenter=await hf.pipeline("image-segmentation","Xenova/segformer-b0-finetuned-ade-512-512",{
         progress_callback:p=>{
           if(p&&p.status==="progress"&&p.progress!=null)setAIProgress(5+p.progress*.75);

@@ -7,6 +7,7 @@ import {
   json,
 } from "../../../src/server/core";
 import { handlePlatform } from "../../../src/server/platform";
+import { handleModelFile } from "../../../src/server/model-files";
 import { handleSimulations } from "../../../src/server/simulations";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ async function handler(request: Request, context: Context): Promise<Response> {
   try {
     const params = await context.params;
     const path = params.path ?? [];
+    if (path[0] === "model-files")
+      return await handleModelFile(request, path.slice(1));
     if (path[0] === "healthz") {
       const db = await database();
       await first<{ ok: number }>(db, "SELECT 1 AS ok");
@@ -39,6 +42,7 @@ async function handler(request: Request, context: Context): Promise<Response> {
 }
 
 export const GET = handler;
+export const HEAD = handler;
 export const POST = handler;
 export const PATCH = handler;
 export const PUT = handler;
