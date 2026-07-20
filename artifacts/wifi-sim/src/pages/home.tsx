@@ -86,7 +86,7 @@ export default function Home() {
         </motion.div>
 
         <motion.div {...fadeUp(0.1)} className="hidden md:flex gap-3">
-          <Link href="/simulator/start">
+              <Link href="/simulator">
             <motion.button
               whileHover={{
                 scale: 1.04,
@@ -359,7 +359,7 @@ export default function Home() {
         transition={{ delay: 0.5 }}
         className="md:hidden mt-8 flex flex-col gap-3 w-full max-w-6xl mx-auto"
       >
-        <Link href="/simulator/start" className="w-full">
+                  <Link href="/simulator" className="w-full">
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}

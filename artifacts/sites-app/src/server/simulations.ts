@@ -13,6 +13,7 @@ import {
   run,
 } from "./core";
 import { activity, requirePlan, requireSession } from "./auth";
+import { generatePlannerReport } from "./planner-report";
 
 type SimulationRow = {
   id: string;
@@ -125,6 +126,20 @@ export async function handleSimulations(
   const method = request.method.toUpperCase();
   const url = new URL(request.url);
   const session = await requireSession(request, headers);
+
+  if (method === "POST" && matches(parts, "stage3", "report")) {
+    const body = await bodyJson(request);
+    const result = await generatePlannerReport(body);
+    await activity(
+      session.uid,
+      "simulation_ai_report",
+      "simulation_report",
+      newId(),
+      "Generated an AI-assisted RF deployment report",
+      { generatedBy: result.generatedBy, nodeCount: result.facts.totals.nodeCount },
+    );
+    return response(result, 200, headers);
+  }
 
   if (method === "POST" && matches(parts, "stage0", "runs")) {
     const form = await request.formData();

@@ -1,109 +1,54 @@
-import { useEffect } from "react";
-import { useLocation, useSearch } from "wouter";
-import { Database, ArrowLeft, Construction, ChevronRight, Calculator, PieChart, Maximize } from "lucide-react";
-import { useCreateStage3Run } from "@workspace/api-client-react";
+import { useState } from "react";
+import { Activity, Calculator, FileText, WalletCards } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+const BUDGET_TOOL_URL = "/tools/heatmap-generator.html?section=budget";
 
 export default function Stage3() {
-  const [location, setLocation] = useLocation();
-  const searchString = useSearch();
-  const params = new URLSearchParams(searchString);
-  const stage2RunId = params.get("stage2RunId") || "mock-stage2-id";
-  const stage1RunId = params.get("runId");
-
-  const createStage3 = useCreateStage3Run();
-
-  useEffect(() => {
-    if (!createStage3.isPending && !createStage3.isError) {
-      createStage3.mutate({ data: { stage2RunId, maxNodes: 5 } });
-    }
-  }, []);
+  const [loaded, setLoaded] = useState(false);
 
   return (
-    <div className="max-w-5xl space-y-8 pb-20 animate-in fade-in duration-500 mx-auto">
-      
-      <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-500 mb-8">
-        <button onClick={() => setLocation(stage1RunId ? `/simulator/stage-1?runId=${stage1RunId}` : '/simulator/stage-1')} className="hover:text-primary transition-colors">
-          Phase 01
-        </button>
-        <ChevronRight size={14} className="text-border" />
-        <button onClick={() => setLocation(stage1RunId ? `/simulator/stage-2?runId=${stage1RunId}` : '/simulator/stage-2')} className="hover:text-primary transition-colors">
-          Phase 02
-        </button>
-        <ChevronRight size={14} className="text-border" />
-        <span className="text-primary font-bold">Phase 03: Budget Optimization</span>
-      </div>
-
-      <div className="text-center space-y-6 py-12 relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-accent/5 rounded-full blur-[100px] pointer-events-none" />
-        
-        <div className="w-24 h-24 bg-card rounded border border-accent/30 flex items-center justify-center mx-auto relative group">
-          <div className="absolute inset-0 bg-accent/10 group-hover:bg-accent/20 transition-colors" />
-          <Database size={40} className="text-accent glow-accent" />
-        </div>
-        
-        <h1 className="text-4xl font-bold tracking-tight text-white uppercase text-glow-accent">
-          Constraint Solving
-        </h1>
-        <p className="text-slate-400 max-w-2xl mx-auto font-light leading-relaxed">
-          Filter the ideal candidate set against strict hardware budgets. Maximize total area coverage per dollar using combinatorial selection algorithms.
-        </p>
-      </div>
-
-      {createStage3.isError && (
-        <div className="bg-accent/10 border border-accent/30 rounded p-6 flex gap-4 max-w-3xl mx-auto relative overflow-hidden">
-          <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent" />
-          <Construction className="text-accent shrink-0" size={24} />
-          <div className="space-y-1">
-            <h3 className="text-accent font-bold uppercase tracking-widest text-sm">Module Offline</h3>
-            <p className="text-accent/80 text-sm font-mono">
-              {createStage3.error?.data?.error || "Stage 3 constraint solver is pending system integration."}
-            </p>
+    <section className="flex min-h-[calc(100dvh-8rem)] flex-col gap-4">
+      <header className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">
+            <WalletCards size={16} /> Budget Optimization
           </div>
+          <h1 className="text-2xl font-black uppercase tracking-[0.12em] text-foreground">
+            Hardware, Energy & AI Reporting
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+            Calculate equipment, installation, energy, and lifecycle ownership
+            from the exact node models in the design, then generate a complete
+            RF engineering report with Cloudflare-hosted AI.
+          </p>
         </div>
-      )}
+        <div className="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-widest">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-primary">
+            <Calculator size={13} /> Per-model lifecycle costing
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1.5 text-secondary-foreground">
+            <FileText size={13} /> AI engineering report
+          </span>
+        </div>
+      </header>
 
-      <div className="grid md:grid-cols-3 gap-6 mt-12">
-        <SpecCard 
-          icon={<Calculator size={20} className="text-primary" />}
-          title="Hardware Bounds" 
-          desc="User inputs maximum allowed AP count (e.g. 5 nodes) based on project budget limitations."
-        />
-        <SpecCard 
-          icon={<PieChart size={20} className="text-accent" />}
-          title="Combinatorial Search" 
-          desc="Evaluate subsets of Phase 2 candidates to find the exact combination yielding highest aggregate RF."
-        />
-        <SpecCard 
-          icon={<Maximize size={20} className="text-green-500" />}
-          title="Final Compositing" 
-          desc="Produce a unified multi-source FDFD heatmap proving the validity of the chosen layout."
+      <div className="relative min-h-[760px] flex-1 overflow-hidden rounded-xl border border-border bg-[#070a0f] shadow-2xl">
+        {!loaded && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/95">
+            <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest text-primary">
+              <Activity size={18} className="animate-pulse" />
+              Starting budget engine…
+            </div>
+          </div>
+        )}
+        <iframe
+          src={BUDGET_TOOL_URL}
+          title="Spark Squad budget optimization and AI reporting"
+          className="h-full min-h-[760px] w-full border-0 bg-[#070a0f]"
+          allow="clipboard-write"
+          onLoad={() => setLoaded(true)}
         />
       </div>
-
-      <div className="flex pt-12 border-t border-border mt-12">
-        <Button 
-          variant="outline" 
-          onClick={() => setLocation(stage1RunId ? `/simulator/stage-2?runId=${stage1RunId}` : '/simulator/stage-2')}
-          className="gap-2 border-border text-slate-300 hover:bg-secondary hover:text-white uppercase tracking-widest text-xs h-10 rounded"
-        >
-          <ArrowLeft size={16} /> Return to Phase 02
-        </Button>
-      </div>
-
-    </div>
+    </section>
   );
-}
-
-function SpecCard({ icon, title, desc }: { icon: React.ReactNode, title: string, desc: string }) {
-  return (
-    <div className="bg-card border border-border rounded p-6 hover:border-primary/30 transition-colors group">
-      <div className="w-10 h-10 rounded bg-background border border-border flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-        {icon}
-      </div>
-      <h4 className="text-sm font-bold text-white uppercase tracking-widest mb-2">{title}</h4>
-      <p className="text-xs text-slate-500 leading-relaxed">{desc}</p>
-    </div>
-  )
 }

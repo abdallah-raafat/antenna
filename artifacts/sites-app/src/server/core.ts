@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { ensureSchema } from "./schema";
 
 export interface SiteBindings {
+  AI?: Ai;
   DB: D1Database;
   FILES: KVNamespace;
   RESEND_API_KEY?: string;

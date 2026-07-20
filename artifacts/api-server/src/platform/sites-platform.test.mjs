@@ -31,21 +31,46 @@ test("Cloudflare deployment uses Google identity, hashed sessions, and secure co
   assert.match(auth, /HttpOnly; Secure; SameSite=Lax/);
 });
 
-test("Password registration protects owner setup and keeps local email out of verified discovery", () => {
+test("Password registration is reserved for owner recovery and Google creates users", () => {
   assert.match(core, /OWNER_SETUP_CODE\?: string/);
   assert.match(platform, /OWNER_SETUP_REQUIRED/);
   assert.match(platform, /secureTokenEquals\(suppliedCode, expectedCode\)/);
   assert.match(platform, /isOwnerRegistration \? 1 : 0/);
-  assert.match(
-    auth,
-    /!session\.emailVerified && session\.provider !== "password"/,
-  );
+  assert.match(auth, /if \(!session\.emailVerified\)/);
+  assert.match(platform, /"GOOGLE_SIGNUP_REQUIRED"/);
+  assert.match(platform, /oauth2\.googleapis\.com\/tokeninfo/);
+  assert.match(platform, /profile\.email_verified !== "true"/);
   assert.doesNotMatch(
     platform.match(
       /matches\(parts, "auth", "register"\)[\s\S]*?matches\(parts, "auth", "login"\)/,
     )?.[0] ?? "",
     /INSERT INTO email_directory/,
   );
+});
+
+test("Google-created accounts can set one initial local password", () => {
+  assert.match(auth, /hasPassword: Boolean\(user\.password_hash\)/);
+  assert.match(platform, /"account", "initial-password"/);
+  assert.match(platform, /"PASSWORD_ALREADY_SET"/);
+  assert.match(platform, /initial_password_set/);
+  assert.match(platform, /provider_ids=CASE[\s\S]{0,200}google/);
+});
+
+test("Password changes require a single-use email confirmation token", () => {
+  assert.match(schema, /'reset_password'/);
+  assert.match(platform, /"account", "password-change", "request"/);
+  assert.match(platform, /"auth", "password-change", "confirm"/);
+  assert.match(platform, /purpose='reset_password'/);
+  assert.match(platform, /UPDATE login_sessions SET ended_at=/);
+  assert.doesNotMatch(platform, /"account", "set-password"/);
+});
+
+test("Administrator assignment binds every SQL placeholder", () => {
+  assert.match(
+    platform,
+    /INSERT INTO administrators[^\n]+VALUES\(\?,\?,1,\?,\?,\?,\?\)/,
+  );
+  assert.match(platform, /"ACCOUNT_REQUIRED"/);
 });
 
 test("Sites database contains the required account and collaboration domains", () => {

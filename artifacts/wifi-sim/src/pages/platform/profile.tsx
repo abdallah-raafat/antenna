@@ -134,7 +134,6 @@ export function ProfileSetup({ standalone = false }: { standalone?: boolean }) {
 export default function AccountPage() {
   const { session, logout } = useAuth();
   const [account, setAccount] = useState<any>();
-  const [newPassword, setNewPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
@@ -208,19 +207,20 @@ export default function AccountPage() {
       <ProfileSetup standalone />
       <Panel
         title="Password security"
-        subtitle="Replace your current or temporary password with a new one."
+        subtitle="For your protection, password changes start with a confirmation link sent to your verified email."
       >
-        <form
-          className="flex max-w-xl flex-col gap-3 sm:flex-row"
-          onSubmit={async (event) => {
-            event.preventDefault();
+        <button
+          className={button}
+          disabled={passwordBusy}
+          onClick={async () => {
             setPasswordBusy(true);
             setError(undefined);
             setNotice("");
             try {
-              await ProfileService.setPassword(newPassword);
-              setNewPassword("");
-              setNotice("Password updated successfully.");
+              await ProfileService.requestPasswordChange();
+              setNotice(
+                `A secure password-change link was sent to ${session?.user?.email}.`,
+              );
             } catch (cause) {
               setError(cause);
             } finally {
@@ -228,25 +228,8 @@ export default function AccountPage() {
             }
           }}
         >
-          <label className="flex-1 text-sm text-muted-foreground">
-            New password
-            <input
-              className={`${field} mt-1`}
-              type="password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              autoComplete="new-password"
-              minLength={10}
-              required
-            />
-          </label>
-          <button className={`${button} sm:self-end`} disabled={passwordBusy}>
-            {passwordBusy ? "Updating…" : "Change password"}
-          </button>
-        </form>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Use at least 10 characters with a letter and number.
-        </p>
+          {passwordBusy ? "Sending…" : "Send confirmation email"}
+        </button>
       </Panel>
       {notice && (
         <p className="rounded border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-300">

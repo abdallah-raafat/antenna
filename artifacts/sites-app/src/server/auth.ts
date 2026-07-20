@@ -43,6 +43,7 @@ export type Session = {
   blockReason: string | null;
   sessionId: string;
   provider: string;
+  hasPassword: boolean;
 };
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -355,6 +356,7 @@ export async function resolveSession(
     blockReason: effective.blockReason,
     sessionId,
     provider,
+    hasPassword: Boolean(user.password_hash),
   };
 }
 
@@ -375,6 +377,7 @@ export function authPayload(session: Session | null) {
     blocked: session.blocked,
     blockReason: session.blockReason,
     provider: session.provider,
+    hasPassword: session.hasPassword,
   };
 }
 
@@ -391,7 +394,7 @@ export async function requireSession(
       "ACCOUNT_BLOCKED",
       session.blockReason || "This account is blocked.",
     );
-  if (!session.emailVerified && session.provider !== "password")
+  if (!session.emailVerified)
     throw new ApiError(
       403,
       "EMAIL_VERIFICATION_REQUIRED",
