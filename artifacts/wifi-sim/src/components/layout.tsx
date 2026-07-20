@@ -58,8 +58,6 @@ export default function Layout({ children }: LayoutProps) {
     { href: "/about", label: "About Spark Squad", icon: Info },
   ];
 
-  if (showIntro) return <IntroSequence onComplete={completeIntro} />;
-
   const workflowSteps = [
     {
       id: 1,
@@ -122,6 +120,8 @@ export default function Layout({ children }: LayoutProps) {
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location]);
+
+  if (showIntro) return <IntroSequence onComplete={completeIntro} />;
 
   const isNavItemActive = (href: string) => {
     if (href === "/") return location === "/";

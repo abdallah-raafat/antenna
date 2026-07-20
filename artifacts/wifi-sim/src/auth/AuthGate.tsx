@@ -87,6 +87,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const [verificationError, setVerificationError] = useState<unknown>();
   const [verificationBusy, setVerificationBusy] = useState(false);
+  if (path === "/google-bridge") return <AuthPage />;
   if (path === "/verify") return <VerifyPage />;
   if (path === "/reset-password") return <ResetPasswordPage />;
   if (path === "/privacy" || path === "/terms") return <>{children}</>;

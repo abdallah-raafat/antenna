@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { AuthService, PublicService } from "@/services/platform";
@@ -12,6 +12,9 @@ declare global {
 }
 
 const logoUrl = "/spark-squad-logo.jpeg";
+const GOOGLE_AUTH_ORIGIN = "https://antenna.abdallahrafat73.workers.dev";
+const LIVE_APP_ORIGIN = "https://antenna-online.abdallahrafat73.workers.dev";
+const GOOGLE_MESSAGE_TYPE = "spark-squad-google-credential";
 
 function loadGoogleScript() {
   if (
@@ -28,6 +31,13 @@ function loadGoogleScript() {
 }
 
 export default function AuthPage() {
+  const browserOrigin = window.location.origin;
+  const isLiveApp = browserOrigin === LIVE_APP_ORIGIN;
+  const isGoogleBridge =
+    browserOrigin === GOOGLE_AUTH_ORIGIN &&
+    window.location.pathname === "/google-bridge" &&
+    new URLSearchParams(window.location.search).get("target") ===
+      LIVE_APP_ORIGIN;
   const { refresh } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ email: "", password: "" });
@@ -40,19 +50,63 @@ export default function AuthPage() {
   const [config, setConfig] = useState<any>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [bridgeComplete, setBridgeComplete] = useState(false);
   const googleRef = useRef<HTMLDivElement>(null);
+  const googleMessageHandledRef = useRef(false);
+  const googlePopupRef = useRef<Window | null>(null);
+
+  const finishGoogleSignIn = useCallback(
+    async (credential: string) => {
+      try {
+        setBusy(true);
+        setError(undefined);
+        await AuthService.google(credential);
+        await refresh();
+        return true;
+      } catch (cause) {
+        setError(cause);
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
 
   useEffect(() => {
     void PublicService.config()
       .then((value) => {
         setConfig(value);
-        if (value.googleClientId) loadGoogleScript();
+        if (value.googleClientId && !isLiveApp) loadGoogleScript();
       })
       .catch(setError);
-  }, []);
+  }, [isLiveApp]);
 
   useEffect(() => {
-    if (!config?.googleClientId) return;
+    if (!isLiveApp) return;
+    const receiveCredential = (event: MessageEvent) => {
+      if (event.origin !== GOOGLE_AUTH_ORIGIN) return;
+      if (event.source !== googlePopupRef.current) return;
+      const message = event.data as
+        { type?: unknown; credential?: unknown } | undefined;
+      if (
+        message?.type !== GOOGLE_MESSAGE_TYPE ||
+        typeof message.credential !== "string" ||
+        message.credential.length < 100 ||
+        googleMessageHandledRef.current
+      )
+        return;
+      googleMessageHandledRef.current = true;
+      void finishGoogleSignIn(message.credential).then((succeeded) => {
+        if (!succeeded) googleMessageHandledRef.current = false;
+      });
+    };
+    window.addEventListener("message", receiveCredential);
+    return () => window.removeEventListener("message", receiveCredential);
+  }, [finishGoogleSignIn, isLiveApp]);
+
+  useEffect(() => {
+    if (!config?.googleClientId || isLiveApp) return;
     const timer = window.setInterval(() => {
       if (!window.google || !googleRef.current) return;
       window.clearInterval(timer);
@@ -63,16 +117,24 @@ export default function AuthPage() {
         auto_select: false,
         cancel_on_tap_outside: true,
         callback: async ({ credential }: { credential: string }) => {
-          try {
-            setBusy(true);
-            setError(undefined);
-            await AuthService.google(credential);
-            await refresh();
-          } catch (cause) {
-            setError(cause);
-          } finally {
-            setBusy(false);
+          if (isGoogleBridge) {
+            if (!window.opener) {
+              setError(
+                new Error(
+                  "The antenna sign-in window was closed. Return to the app and try again.",
+                ),
+              );
+              return;
+            }
+            window.opener.postMessage(
+              { type: GOOGLE_MESSAGE_TYPE, credential },
+              LIVE_APP_ORIGIN,
+            );
+            setBridgeComplete(true);
+            window.setTimeout(() => window.close(), 300);
+            return;
           }
+          await finishGoogleSignIn(credential);
         },
       });
       window.google.accounts.id.renderButton(googleRef.current, {
@@ -85,7 +147,35 @@ export default function AuthPage() {
       });
     }, 150);
     return () => window.clearInterval(timer);
-  }, [config?.googleClientId, mode, refresh]);
+  }, [
+    config?.googleClientId,
+    finishGoogleSignIn,
+    isGoogleBridge,
+    isLiveApp,
+    mode,
+  ]);
+
+  const openGoogleBridge = () => {
+    setError(undefined);
+    const bridgeUrl = `${GOOGLE_AUTH_ORIGIN}/google-bridge?target=${encodeURIComponent(LIVE_APP_ORIGIN)}`;
+    const width = 500;
+    const height = 680;
+    const left = Math.max(0, window.screenX + (window.outerWidth - width) / 2);
+    const top = Math.max(0, window.screenY + (window.outerHeight - height) / 2);
+    const popup = window.open(
+      bridgeUrl,
+      "spark-squad-google-sign-in",
+      `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
+    );
+    if (!popup) {
+      setError(
+        new Error("Allow pop-ups for this site, then select Google again."),
+      );
+      return;
+    }
+    googlePopupRef.current = popup;
+    popup.focus();
+  };
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -122,6 +212,45 @@ export default function AuthPage() {
       setBusy(false);
     }
   };
+
+  if (isGoogleBridge) {
+    return (
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4 py-10">
+        <AnimatedBackground />
+        <section className="relative z-10 w-full max-w-sm rounded-2xl border border-primary/20 bg-card/90 p-7 text-center shadow-2xl backdrop-blur-xl">
+          <img
+            src={logoUrl}
+            alt="Spark Squad"
+            className="mx-auto h-16 w-16 rounded-xl border border-white/10 object-cover shadow-lg"
+          />
+          <h1 className="mt-5 text-xl font-bold tracking-wide text-white">
+            Continue to Spark Squad
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Choose your Google account to finish signing in to the antenna
+            simulator.
+          </p>
+          {bridgeComplete ? (
+            <p className="mt-6 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-300">
+              Sign-in complete. This window will close automatically.
+            </p>
+          ) : config?.googleClientId ? (
+            <div className={busy ? "pointer-events-none opacity-60" : ""}>
+              <div
+                ref={googleRef}
+                className="mt-6 flex min-h-11 justify-center"
+              />
+            </div>
+          ) : (
+            <p className="mt-6 text-sm text-muted-foreground">
+              Preparing Google sign-in...
+            </p>
+          )}
+          <ErrorText error={error} />
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="relative flex min-h-[100dvh] items-center justify-center overflow-x-hidden px-4 py-10">
@@ -191,9 +320,40 @@ export default function AuthPage() {
         )}
 
         {config?.googleClientId ? (
-          <div className={busy ? "pointer-events-none opacity-60" : ""}>
-            <div ref={googleRef} className="flex min-h-11 justify-center" />
-          </div>
+          isLiveApp ? (
+            <button
+              type="button"
+              onClick={openGoogleBridge}
+              disabled={busy}
+              className="flex min-h-11 w-full items-center justify-center gap-3 rounded-md border border-white/20 bg-white px-4 text-sm font-semibold text-slate-800 shadow transition hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5">
+                <path
+                  fill="#4285F4"
+                  d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 22c2.7 0 4.98-.9 6.63-2.43l-3.24-2.54c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.61-4.13H3.04v2.62A10 10 0 0 0 12 22Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M6.39 13.86A6.02 6.02 0 0 1 6.07 12c0-.65.11-1.28.32-1.86V7.52H3.04A10 10 0 0 0 2 12c0 1.61.38 3.14 1.04 4.48l3.35-2.62Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 6.01c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.96 5.52l3.35 2.62C7.18 7.77 9.39 6.01 12 6.01Z"
+                />
+              </svg>
+              {mode === "register"
+                ? "Sign up with Google"
+                : "Sign in with Google"}
+            </button>
+          ) : (
+            <div className={busy ? "pointer-events-none opacity-60" : ""}>
+              <div ref={googleRef} className="flex min-h-11 justify-center" />
+            </div>
+          )
         ) : (
           <p className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-center text-xs leading-5 text-amber-200">
             Google sign-in is awaiting its Google OAuth Client ID.
