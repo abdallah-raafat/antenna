@@ -16,6 +16,7 @@ import {
   X,
   LogOut,
   Database,
+  MessagesSquare,
 } from "lucide-react";
 import AnimatedBackground from "./AnimatedBackground";
 import IntroSequence from "./IntroSequence";
@@ -43,9 +44,14 @@ export default function Layout({ children }: LayoutProps) {
     setShowIntro(false);
   };
 
+  const administrator =
+    session?.role === "Owner" || session?.role === "Administrator";
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/platform", label: "Backend Hub", icon: Database },
+    { href: "/community", label: "Messaging", icon: MessagesSquare },
+    ...(administrator
+      ? [{ href: "/platform", label: "Backend Hub", icon: Database }]
+      : []),
     { href: "/simulator", label: "Heatmap Generation", icon: Activity },
     { href: "/simulator/stage-2", label: "Node Placement", icon: MapPin },
     {
