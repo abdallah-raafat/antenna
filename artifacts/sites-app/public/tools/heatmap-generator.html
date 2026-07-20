@@ -292,20 +292,19 @@ body.workspace-organized .map-toolbar{display:none}
 @media(max-width:1050px){.readouts{grid-template-columns:repeat(4,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-/* Embedded Spark Squad heat-map edition. Node placement, node economics,
-   the node library, and the separate validation workspace stay out of this
-   section while the propagation, plan-AI, editing, and design tools remain. */
+/* Embedded Spark Squad staged edition. Each simulator route exposes only the
+   tools for that phase while sharing the same RF engine and saved designs. */
 .tabs,
-#view-validate,
-.subhead:has(#node-count),
-.node-panel,
-.stat:has(#s-nodes),
-.stat:has(#s-coverage),
-.bench-section:has(#cost-capex),
-.bench-section:has(#library-count),
-[data-open-panel="nodes"],
-[data-open-panel="economics"],
-[data-open-panel="library"]{display:none!important}
+#view-validate{display:none!important}
+body[data-section="heatmap"] .subhead:has(#node-count),
+body[data-section="heatmap"] .node-panel,
+body[data-section="heatmap"] .stat:has(#s-nodes),
+body[data-section="heatmap"] .stat:has(#s-coverage){display:none!important}
+.report-output{margin-top:10px;max-height:420px;overflow:auto;white-space:pre-wrap;
+  border:1px solid var(--line);border-radius:8px;padding:12px;background:#070b10;
+  color:#dbe8f2;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+.report-output:empty{display:none}
+.report-source{margin-top:7px;color:var(--muted);font:11px/1.5 ui-monospace,monospace}
 
 body{min-height:100dvh}
 .wrap{max-width:none;padding:16px}
@@ -654,6 +653,19 @@ body{min-height:100dvh}
           <div class="bench-card"><small>Total conducted RF output</small><strong class="money" id="total-rf-power">0 mW</strong></div>
           <div class="bench-card"><small>Annual energy · <span id="annual-kwh">0 kWh</span></small><strong class="money" id="cost-energy">0</strong></div>
           <div class="bench-card"><small id="lifecycle-label">5-year ownership</small><strong class="money" id="cost-lifecycle">0</strong></div>
+        </section>
+
+        <section class="bench-section">
+          <h3>AI engineering report</h3>
+          <p class="equation-note">Uses the exact active node models, RF coverage, equipment prices, installation inputs, and lifecycle energy estimate.</p>
+          <label class="field"><span>Project / report name</span><input id="report-project-name" type="text" maxlength="80" value="Spark Squad antenna plan"></label>
+          <button class="btn" id="generate-ai-report" type="button" style="width:100%;margin-top:9px;padding:9px">Generate full AI report</button>
+          <div class="ai-actions">
+            <button class="small-btn" id="download-ai-report" type="button" disabled>Download Markdown</button>
+            <button class="small-btn" id="copy-ai-report" type="button" disabled>Copy report</button>
+          </div>
+          <div class="report-source" id="report-source">The engineering fallback remains available if the AI service is temporarily unavailable.</div>
+          <div class="report-output" id="ai-report-output"></div>
         </section>
 
         <section class="bench-section">
@@ -1090,6 +1102,11 @@ const BUILTIN_NODES=[
   {id:"generic-smallcell",vendor:"Generic",model:"Indoor small cell",category:"small cell",tx:24,gain:5,watts:25,bands:"LTE/5G sub-6",clients:128,verified:false,source:"Editable small-cell planning profile"}
 ];
 var NODE_LIBRARY=[...BUILTIN_NODES];
+const APP_SECTION=["heatmap","nodes","budget"].includes(new URLSearchParams(location.search).get("section"))?
+  new URLSearchParams(location.search).get("section"):"heatmap";
+document.body.dataset.section=APP_SECTION;
+const PLANNER_STATE_KEY="sparkSquadPlannerStateV1";
+let plannerStateReady=false,currentAIReport="";
 var EX={scene:"campus",cols:200,mapW:100,mapH:75,exp:3.0,wall:1.0,blur:2.0,srf:0.10,scf:0.10,
         dead:false,rays:false,waves:true,waveSpeed:18,waveOpacity:.8,obstacles:[],selectedObstacleId:null,planMask:null,planMaskW:0,planMaskH:0,
         planImageData:null,semanticMask:null,userAddMask:null,userEraseMask:null,planBlob:null,planRevision:0,
@@ -1412,7 +1429,7 @@ async function loadSavedModel(){
     clearImportedPlan();EX.planMaskW=EX.planMaskH=0;
   }
   EX.mapW=p.mapW;EX.mapH=p.mapH;EX.cols=p.cols;EX.scene=p.scene||"empty";EX.obstacles=(p.obstacles||[]).map(o=>({...o,material:o.material||1}));
-  EX.nodes=[];
+  EX.nodes=APP_SECTION==="heatmap"?[]:(p.nodes||[]).slice(0,100).map(n=>({...n,_field:undefined,_cacheKey:undefined}));
   EX.srf=p.srf;EX.scf=p.scf;EX.exp=p.exp;EX.wall=p.wall;EX.blur=p.blur;EX.nodeThreshold=p.nodeThreshold||-80;
   EX.model=p.model||"material";EX.frequencyGHz=p.frequencyGHz||2.4;EX.mainTx=p.mainTx==null?20:p.mainTx;EX.mainGain=p.mainGain==null?3:p.mainGain;
   EX.ituN=p.ituN||30;EX.planMaterial=p.planMaterial||1;EX.currency=p.currency||"USD";
@@ -1759,7 +1776,50 @@ function currencyText(value){
   try{return new Intl.NumberFormat(undefined,{style:"currency",currency:code,maximumFractionDigits:2}).format(value);}
   catch{return `${code} ${value.toFixed(2)}`;}
 }
-function updateEconomics(){
+function restorePlannerState(){
+  try{
+    const state=JSON.parse(localStorage.getItem(PLANNER_STATE_KEY)||"null");if(!state||typeof state!=="object")return;
+    const keys=["scene","cols","mapW","mapH","exp","wall","blur","srf","scf","nodeThreshold","model","frequencyGHz",
+      "mainTx","mainGain","ituN","selectedNodeType","currency","mainCableLoss","mainSystemLoss","receiverGain",
+      "mainRatedWatts","mainDutyCycle","mainPrice","mainPattern","mainAzimuth","mainBeamwidth","mainBackLoss",
+      "mainProfileId","rayAccuracy","architecture","arrayElements","arraySpacing","sweepStart","sweepEnd","sweepStep",
+      "elementTx","autoNodeSpacing","autoNodeMax"];
+    keys.forEach(key=>{if(state.ex&&state.ex[key]!=null)EX[key]=state.ex[key];});
+    if(Array.isArray(state.nodes))EX.nodes=state.nodes.slice(0,100).map(n=>({...n,_field:undefined,_cacheKey:undefined}));
+    if(Array.isArray(state.obstacles))EX.obstacles=state.obstacles.slice(0,200).map(o=>({...o}));
+    window.__plannerEconomics=state.economics||null;
+    nodeSerial=Math.max(1,...EX.nodes.map(n=>Number(n.id)||0))+1;
+    obstacleSerial=Math.max(1,...EX.obstacles.map(o=>Number(o.id)||0))+1;
+  }catch(_){}
+}
+function applyPlannerStateToInputs(){
+  document.getElementById("node-threshold").value=EX.nodeThreshold;
+  document.getElementById("auto-node-spacing").value=EX.autoNodeSpacing;
+  document.getElementById("auto-node-max").value=EX.autoNodeMax;
+  document.getElementById("currency").value=EX.currency;
+  document.getElementById("node-type").value=NODE_LIBRARY.some(p=>p.id===EX.selectedNodeType)?EX.selectedNodeType:NODE_LIBRARY[0].id;
+  const economics=window.__plannerEconomics;
+  if(economics){
+    [["energy-price","energyPrice"],["hours-day","hoursDay"],["project-years","years"],["install-cost","installCost"]]
+      .forEach(([id,key])=>{if(economics[key]!=null)document.getElementById(id).value=economics[key];});
+  }
+}
+function persistPlannerState(){
+  if(!plannerStateReady)return;
+  try{
+    const keys=["scene","cols","mapW","mapH","exp","wall","blur","srf","scf","nodeThreshold","model","frequencyGHz",
+      "mainTx","mainGain","ituN","selectedNodeType","currency","mainCableLoss","mainSystemLoss","receiverGain",
+      "mainRatedWatts","mainDutyCycle","mainPrice","mainPattern","mainAzimuth","mainBeamwidth","mainBackLoss",
+      "mainProfileId","rayAccuracy","architecture","arrayElements","arraySpacing","sweepStart","sweepEnd","sweepStep",
+      "elementTx","autoNodeSpacing","autoNodeMax"],ex={};
+    keys.forEach(key=>ex[key]=EX[key]);
+    localStorage.setItem(PLANNER_STATE_KEY,JSON.stringify({updatedAt:Date.now(),ex,
+      nodes:EX.nodes.map(({_field,_cacheKey,...n})=>n),obstacles:EX.obstacles.map(o=>({...o})),
+      economics:{energyPrice:document.getElementById("energy-price").value,hoursDay:document.getElementById("hours-day").value,
+        years:document.getElementById("project-years").value,installCost:document.getElementById("install-cost").value}}));
+  }catch(_){}
+}
+function economicsTotals(){
   const install=Math.max(0,parseFloat(document.getElementById("install-cost").value)||0);
   const energyPrice=Math.max(0,parseFloat(document.getElementById("energy-price").value)||0);
   const hours=Math.max(0,Math.min(24,parseFloat(document.getElementById("hours-day").value)||0));
@@ -1767,10 +1827,13 @@ function updateEconomics(){
   let equipment=EX.mainPrice,totalWatts=EX.mainRatedWatts,averageWatts=EX.mainRatedWatts*EX.mainDutyCycle/100;
   let rfMw=Math.pow(10,(EX.architecture==="phased"?EX.elementTx:EX.mainTx)/10)*
     (EX.architecture==="phased"?EX.arrayElements:1)*EX.mainDutyCycle/100;
-  EX.nodes.forEach(n=>{const p=NODE_LIBRARY.find(x=>x.id===n.typeId)||NODE_LIBRARY[0];equipment+=n.unitPrice||0;totalWatts+=p.watts||0;});
-  EX.nodes.forEach(n=>{const p=NODE_LIBRARY.find(x=>x.id===n.typeId)||NODE_LIBRARY[0];averageWatts+=p.watts||0;rfMw+=Math.pow(10,p.tx/10);});
-  const installedCount=EX.nodes.length+1,capex=equipment+installedCount*install;
+  EX.nodes.forEach(n=>{const p=NODE_LIBRARY.find(x=>x.id===n.typeId)||NODE_LIBRARY[0];equipment+=n.unitPrice||0;totalWatts+=p.watts||0;averageWatts+=p.watts||0;rfMw+=Math.pow(10,p.tx/10);});
+  const installedCount=EX.nodes.length+1,installationCost=installedCount*install,capex=equipment+installationCost;
   const annualKwh=averageWatts/1000*hours*365,annualCost=annualKwh*energyPrice,lifecycle=capex+annualCost*years;
+  return{install,energyPrice,hours,years,equipment,totalWatts,averageWatts,rfMw,installedCount,installationCost,capex,annualKwh,annualCost,lifecycle};
+}
+function updateEconomics(){
+  const {years,totalWatts,averageWatts,rfMw,capex,annualKwh,annualCost,lifecycle}=economicsTotals();
   document.getElementById("cost-capex").textContent=currencyText(capex);
   document.getElementById("total-rated-power").textContent=`${totalWatts.toFixed(1)} W`;
   document.getElementById("average-input-power").textContent=`${averageWatts.toFixed(1)} W`;
@@ -1779,6 +1842,38 @@ function updateEconomics(){
   document.getElementById("cost-energy").textContent=currencyText(annualCost);
   document.getElementById("lifecycle-label").textContent=`${years}-year ownership`;
   document.getElementById("cost-lifecycle").textContent=currencyText(lifecycle);
+  persistPlannerState();
+}
+function plannerSnapshot(){
+  const totals=economicsTotals(),groups=new Map();
+  EX.nodes.forEach(node=>{
+    const p=NODE_LIBRARY.find(x=>x.id===node.typeId)||NODE_LIBRARY[0],key=`${p.id}:${node.unitPrice||0}`;
+    const current=groups.get(key)||{vendor:p.vendor,model:p.model,count:0,unitPrice:node.unitPrice||0,watts:p.watts||0,txDbm:p.tx||0,gainDbi:p.gain||0};
+    current.count++;groups.set(key,current);
+  });
+  let coveragePct=100,weakestDbm=-120,peakDbm=-120;
+  if(EX.last){const stats=coverageStats(EX.last.dbm,EX.last.map,EX.nodeThreshold);coveragePct=stats.pct;weakestDbm=stats.min;
+    for(const value of EX.last.dbm)if(Number.isFinite(value)&&value>peakDbm)peakDbm=value;}
+  return{projectName:document.getElementById("report-project-name").value.trim()||"Spark Squad antenna plan",
+    map:{widthMeters:EX.mapW,heightMeters:EX.mapH},radio:{model:EX.model,frequencyGHz:EX.frequencyGHz,thresholdDbm:EX.nodeThreshold},
+    performance:{coveragePct,weakestDbm,peakDbm},nodes:[...groups.values()],totals:{nodeCount:EX.nodes.length,currency:EX.currency,
+      equipmentCost:totals.equipment,installationCost:totals.installationCost,capex:totals.capex,ratedWatts:totals.totalWatts,
+      averageWatts:totals.averageWatts,annualKwh:totals.annualKwh,annualEnergyCost:totals.annualCost,projectYears:totals.years,lifecycleCost:totals.lifecycle}};
+}
+async function generateAIReport(){
+  const button=document.getElementById("generate-ai-report"),output=document.getElementById("ai-report-output"),source=document.getElementById("report-source");
+  button.disabled=true;button.textContent="Generating engineering report…";source.textContent="Analyzing RF, node, hardware, and lifecycle data with Cloudflare AI…";
+  try{
+    const response=await fetch("/api/stage3/report",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(plannerSnapshot())});
+    const data=await response.json();if(!response.ok)throw new Error(data?.error?.message||"Report service unavailable");
+    currentAIReport=data.report||"";output.textContent=currentAIReport;source.textContent=`Generated by ${data.generatedBy} · ${new Date().toLocaleString()}`;
+    document.getElementById("download-ai-report").disabled=!currentAIReport;document.getElementById("copy-ai-report").disabled=!currentAIReport;
+  }catch(error){source.textContent=error.message||"Could not generate the report.";output.textContent="";}
+  finally{button.disabled=false;button.textContent="Regenerate full AI report";}
+}
+function downloadAIReport(){
+  if(!currentAIReport)return;const blob=new Blob([currentAIReport],{type:"text/markdown;charset=utf-8"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=`spark-squad-network-report-${new Date().toISOString().slice(0,10)}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function updateEquations(){
   const box=document.getElementById("active-equations"),name=document.getElementById("equation-model-name"),standard=document.getElementById("equation-standard");
@@ -1925,27 +2020,36 @@ function organizeWorkspace(){
   const benchSections=[...bench.querySelectorAll(":scope > .bench-section")];
   const designPanel=makePanel("designs",[benchSections[0]]);
   const economicsPanel=makePanel("economics",[benchSections[3]]);
-  const libraryPanel=makePanel("library",[benchSections[4]]);
+  const reportPanel=makePanel("report",[benchSections[4]]);
+  const libraryPanel=makePanel("library",[benchSections[5]]);
   const mathPanel=document.createElement("div");mathPanel.className="tool-panel";mathPanel.dataset.panel="math";
   const mathReference=createMathReference();
-  mathReference.querySelectorAll(".math-section").forEach(section=>{
-    const heading=section.querySelector("h3")?.textContent.toLowerCase()||"";
-    if(heading.includes("node combination")||heading.includes("minimum-node"))section.remove();
-  });
-  mathReference.querySelectorAll(".flow-node").forEach(node=>{
-    const text=node.textContent.toLowerCase();
-    if(text.includes("node redundancy"))node.remove();
-    else if(text.includes("primary antenna + node"))node.textContent="Primary antenna RF and electrical parameters";
-    else if(text.includes("equipment power"))node.textContent="Save heat-map design and validated propagation result";
-  });
+  if(APP_SECTION==="heatmap"){
+    mathReference.querySelectorAll(".math-section").forEach(section=>{
+      const heading=section.querySelector("h3")?.textContent.toLowerCase()||"";
+      if(heading.includes("node combination")||heading.includes("minimum-node"))section.remove();
+    });
+    mathReference.querySelectorAll(".flow-node").forEach(node=>{
+      const text=node.textContent.toLowerCase();
+      if(text.includes("node redundancy"))node.remove();
+      else if(text.includes("primary antenna + node"))node.textContent="Primary antenna RF and electrical parameters";
+      else if(text.includes("equipment power"))node.textContent="Save heat-map design and validated propagation result";
+    });
+  }
   const live=document.createElement("div");live.append(benchSections[1],benchSections[2]);mathPanel.append(mathReference,live);bench.append(mathPanel);
 
   const toolbar=document.createElement("div");toolbar.className="workspace-tools";
-  const tools=[
+  const allTools=[
     ["map-antenna","Map & antenna","primary-tool"],["obstacles","Add / edit obstacles",""],["import","Import plan",""],
     ["nodes","Nodes",""],["display","Map display",""],["designs","Saved designs",""],["economics","Power & cost",""],
-    ["library","Device library",""],["math","Math model","primary-tool"]
+    ["report","AI report","primary-tool"],["library","Device library",""],["math","Math model","primary-tool"]
   ];
+  const allowed={
+    heatmap:["map-antenna","obstacles","import","display","designs","math"],
+    nodes:["map-antenna","obstacles","import","nodes","display","designs","library","math"],
+    budget:["nodes","display","designs","economics","report","library","math"]
+  }[APP_SECTION];
+  const tools=allTools.filter(([panel])=>allowed.includes(panel));
   tools.forEach(([panel,label,cls])=>{const b=document.createElement("button");b.type="button";b.dataset.openPanel=panel;b.className=cls;b.textContent=label;toolbar.append(b);});
   const help=document.createElement("span");help.className="resize-help";
   help.innerHTML=`<span class="resize-key"><i class="resize-dot"></i> drag object handles to resize</span><span>drag the antenna to move it</span>`;
@@ -1971,6 +2075,18 @@ function organizeWorkspace(){
   dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close();});
   dialog.addEventListener("close",restorePanel);
   document.body.classList.add("workspace-organized");
+  const brand=document.querySelector(".brand h1"),tagline=document.querySelector(".brand p"),stageTitle=stage.querySelector("h2");
+  if(APP_SECTION==="nodes"){
+    brand.innerHTML="<b>Spark Squad</b> Node Optimization Lab";
+    tagline.textContent="full-grid AI-assisted placement · redundancy removal · custom device models";
+    stageTitle.textContent="Node coverage — place, drag, compare, and optimize every relay";
+  }else if(APP_SECTION==="budget"){
+    brand.innerHTML="<b>Spark Squad</b> Budget & Report Lab";
+    tagline.textContent="per-device capital cost · energy lifecycle · AI engineering report";
+    stageTitle.textContent="Final network — verify selected nodes before costing and reporting";
+  }
+  const initialPanel=APP_SECTION==="nodes"?"nodes":APP_SECTION==="budget"?"economics":null;
+  if(initialPanel)setTimeout(()=>toolbar.querySelector(`[data-open-panel="${initialPanel}"]`)?.click(),120);
 }
 
 function paintColorbar(vmin,vmax){
@@ -2268,7 +2384,9 @@ function bindExplore(){
     const custom=JSON.parse(localStorage.getItem("signalLabCustomNodes")||"[]");
     if(Array.isArray(custom)){const ids=new Set(NODE_LIBRARY.map(p=>p.id));custom.forEach(p=>{if(p&&p.id&&!ids.has(p.id))NODE_LIBRARY.push(p);});}
   }catch(_){}
+  restorePlannerState();
   populateMaterials();populateNodeLibrary();populateMainDeviceLibrary();updateMapWorkspace();
+  applyPlannerStateToInputs();plannerStateReady=true;
   updateMainAntennaSummary();updateEquations();updateEconomics();
   document.getElementById("seg-scene").addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
@@ -2394,10 +2512,10 @@ function bindExplore(){
   });
   document.getElementById("node-type").addEventListener("change",e=>{
     EX.selectedNodeType=e.target.value;const n=selectedNode();if(n){n.typeId=e.target.value;delete n._field;delete n._cacheKey;invalidateNodeReview(false);exCompute();}
-    updateNodeTypeInfo();syncNodeUI();
+    updateNodeTypeInfo();syncNodeUI();updateEconomics();
   });
   document.getElementById("node-unit-price").addEventListener("change",e=>{
-    const value=Math.max(0,parseFloat(e.target.value)||0),n=selectedNode();e.target.value=value;if(n){n.unitPrice=value;syncNodeUI();}
+    const value=Math.max(0,parseFloat(e.target.value)||0),n=selectedNode();e.target.value=value;if(n){n.unitPrice=value;syncNodeUI();}updateEconomics();
   });
   document.getElementById("currency").addEventListener("change",e=>{EX.currency=e.target.value;updateEconomics();syncNodeUI();});
   ["energy-price","hours-day","project-years","install-cost"].forEach(id=>document.getElementById(id).addEventListener("input",updateEconomics));
@@ -2411,6 +2529,12 @@ function bindExplore(){
     EX.selectedNodeType=profile.id;populateNodeLibrary();populateMainDeviceLibrary();document.getElementById("node-type").value=profile.id;updateNodeTypeInfo();
   });
   document.getElementById("export-library").addEventListener("click",()=>downloadJSON("signal-lab-node-library.json",NODE_LIBRARY));
+  document.getElementById("generate-ai-report").addEventListener("click",generateAIReport);
+  document.getElementById("download-ai-report").addEventListener("click",downloadAIReport);
+  document.getElementById("copy-ai-report").addEventListener("click",async()=>{
+    if(!currentAIReport)return;await navigator.clipboard.writeText(currentAIReport);
+    document.getElementById("report-source").textContent="Report copied to the clipboard.";
+  });
   document.getElementById("import-library").addEventListener("change",async e=>{
     const file=e.target.files&&e.target.files[0];if(!file)return;
     try{
@@ -2605,7 +2729,7 @@ function bindExplore(){
     const c=document.getElementById("coord");c.style.opacity=1;
     c.textContent=`${(fx*EX.mapW).toFixed(1)}m, ${(fy*EX.mapH).toFixed(1)}m · ${v.toFixed(1)} dBm`;
   });
-  const endDrag=ev=>{if(dragState){dragState=null;try{overlay.releasePointerCapture(ev.pointerId);}catch(_){}}};
+  const endDrag=ev=>{if(dragState){dragState=null;persistPlannerState();try{overlay.releasePointerCapture(ev.pointerId);}catch(_){}}};
   overlay.addEventListener("pointerup",endDrag);overlay.addEventListener("pointercancel",endDrag);
   overlay.addEventListener("mouseleave",()=>{if(!dragState)document.getElementById("coord").style.opacity=0;});
   window.addEventListener("resize",()=>{if(EX.last){paintField(heat,EX.last.dbm,EX.last.rows,EX.last.cols,EX.last.map,EX.last.vmin,EX.last.vmax,{deadDbm:EX.dead?-80:null});drawOverlay(EX.last.rows,EX.last.cols,EX.last.src,EX.last.map);}});

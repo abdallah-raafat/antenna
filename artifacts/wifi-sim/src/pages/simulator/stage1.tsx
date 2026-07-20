@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Activity, BrainCircuit, RadioTower } from "lucide-react";
 
-const HEATMAP_TOOL_URL = "/tools/heatmap-generator.html";
+const HEATMAP_TOOL_URL = "/tools/heatmap-generator.html?section=heatmap";
 
 export default function Stage1() {
   const [loaded, setLoaded] = useState(false);
